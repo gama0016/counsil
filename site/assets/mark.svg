@@ -1,15 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- '개화' 마크: 세 꽃잎 = 연암대 UI 3요소 색(LG Red·Yonam Gray·Yonam Blue) -->
+  <!-- '개화' 마크: 세 꽃잎 = 연암대 심볼 3색(LG Red·Yonam Gray·Yonam Blue) -->
   <defs>
     <linearGradient id="r" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#DF0040"/><stop offset="1" stop-color="#A50034"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="#004336"/>
   <g transform="translate(32 35)">
-    <path d="M0 -4 C-9 -12 -8 -24 0 -27 C8 -24 9 -12 0 -4Z" fill="url(#r)"/>
-    <path d="M0 -4 C-9 -12 -8 -24 0 -27 C8 -24 9 -12 0 -4Z" fill="#8C8C8C" transform="rotate(120)"/>
-    <path d="M0 -4 C-9 -12 -8 -24 0 -27 C8 -24 9 -12 0 -4Z" fill="#5FA3BF" transform="rotate(240)"/>
-    <circle r="4.2" fill="#FFFFFF"/>
+    <path d="M0 -3 C-11 -12 -10 -27 0 -30 C10 -27 11 -12 0 -3Z" fill="url(#r)"/>
+    <path d="M0 -3 C-11 -12 -10 -27 0 -30 C10 -27 11 -12 0 -3Z" fill="#6B6B6B" transform="rotate(120)"/>
+    <path d="M0 -3 C-11 -12 -10 -27 0 -30 C10 -27 11 -12 0 -3Z" fill="#5FA3BF" transform="rotate(240)"/>
   </g>
 </svg>
