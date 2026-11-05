@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+*.log
+# 관리자 키·비밀번호 파일 저장 금지
+*.key
+.env*
+.clasp.json
+.clasprc.json

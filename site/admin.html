@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>운영진 화면</title>
+  <meta name="theme-color" content="#1E3A2F">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    .admin-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .admin-stats { grid-template-columns: repeat(4, 1fr); }
+    .admin-stats .stat { cursor: pointer; border: 2px solid transparent; font: inherit; color: inherit; }
+    .admin-stats .stat[aria-pressed="true"] { border-color: var(--green); }
+    .admin-stats .stat.over b { color: var(--over); }
+    .admin-stats .stat.soon b { color: var(--soon); }
+    .filters { flex-wrap: wrap; }
+    .filters select { flex: 1 1 120px; }
+    details.adm { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 10px; border-left: 6px solid transparent; }
+    details.adm.over { border-left-color: var(--over); background: #FFF7F6; }
+    details.adm.soon { border-left-color: var(--gold); background: #FFFCF4; }
+    details.adm summary { list-style: none; cursor: pointer; padding: 14px 16px; }
+    details.adm summary::-webkit-details-marker { display: none; }
+    details.adm .preview { font-size: .9rem; margin-top: 6px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    details.adm .body { padding: 0 16px 16px; border-top: 1px solid var(--line); }
+    .original { background: var(--bg); border-radius: 10px; padding: 12px; white-space: pre-wrap; margin: 12px 0; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid2 .field, .body .field { margin-bottom: 12px; }
+    .body textarea { min-height: 90px; }
+    .badge.flag { background: var(--over-bg); color: var(--over); }
+    .save-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .save-msg { font-size: .875rem; }
+    .linkish { background: none; border: 0; color: var(--green); text-decoration: underline; font: inherit; font-size: .85rem; padding: 0; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <section id="login-view" class="hidden">
+      <h1>운영진 로그인</h1>
+      <form id="login" class="card">
+        <div class="field">
+          <label for="key">관리자 키</label>
+          <input id="key" type="password" autocomplete="current-password" required>
+          <p class="hint">개인별로 받은 키 입력. 키는 다른 사람과 공유 금지 · 이 탭을 닫으면 자동 로그아웃.</p>
+        </div>
+        <div id="login-err"></div>
+        <button class="btn block deep" type="submit">로그인</button>
+      </form>
+    </section>
+
+    <section id="main-view" class="hidden">
+      <div class="admin-bar">
+        <h1 style="margin:0">접수 관리</h1>
+        <div>
+          <span class="small" id="who"></span>
+          <button class="btn small ghost" id="refresh" type="button">새로고침</button>
+          <button class="btn small ghost" id="logout" type="button">로그아웃</button>
+        </div>
+      </div>
+
+      <div id="flash" aria-live="polite"></div>
+      <div class="stats admin-stats" id="astats"></div>
+
+      <div class="filters">
+        <select id="f-status" aria-label="상태">
+          <option value="open">미완료 전체</option>
+          <option value="">전체</option>
+          <option>접수</option><option>배정</option><option>전달</option><option>회신 완료</option>
+        </select>
+        <select id="f-cat" aria-label="분류">
+          <option value="">전체 분류</option>
+          <option>학사</option><option>시설</option><option>기숙사</option><option>행사</option><option>학과비</option><option>기타</option>
+        </select>
+        <select id="f-who" aria-label="담당">
+          <option value="">전체 담당</option>
+          <option value="me">내 담당</option>
+          <option value="none">미배정</option>
+        </select>
+      </div>
+
+      <div id="alist"><div class="empty">불러오는 중…</div></div>
+    </section>
+  </main>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>처리 현황 보드</title>
+  <meta name="description" content="접수된 건의·질문의 처리 상태와 회신을 공개합니다. 건의자 신원·원문은 공개하지 않습니다.">
+  <meta name="theme-color" content="#1E3A2F">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <h1>처리 현황</h1>
+    <p class="muted small">건의자 신원과 원문은 공개하지 않고, 총과대단이 작성한 요약만 공개합니다. 공개에 동의한 건만 표시됩니다.</p>
+
+    <section class="section" id="lookup-section">
+      <h2>접수번호로 조회</h2>
+      <form id="lookup" class="card lookup-form">
+        <div>
+          <label for="l-id">접수번호</label>
+          <input id="l-id" type="text" inputmode="numeric" placeholder="261106-01" autocomplete="off" required>
+        </div>
+        <div>
+          <label for="l-code">조회 코드</label>
+          <input id="l-code" type="text" placeholder="BCDFG" autocomplete="off" autocapitalize="characters">
+        </div>
+        <button class="btn deep" type="submit">조회</button>
+        <div id="mine" class="mine" style="grid-column: 1 / -1"></div>
+      </form>
+      <p class="hint">비공개 건은 접수 시 받은 조회 코드를 함께 입력해야 볼 수 있습니다.</p>
+      <div id="lookup-result" aria-live="polite"></div>
+    </section>
+
+    <section class="section">
+      <h2>공개 건 목록</h2>
+      <div class="stats" id="stats"></div>
+      <div class="filters">
+        <select id="f-cat" aria-label="분류">
+          <option value="">전체 분류</option>
+          <option>학사</option><option>시설</option><option>기숙사</option>
+          <option>행사</option><option>학과비</option><option>기타</option>
+        </select>
+        <select id="f-status" aria-label="상태">
+          <option value="">전체 상태</option>
+          <option value="open">처리 중</option>
+          <option value="회신 완료">회신 완료</option>
+        </select>
+      </div>
+      <div id="list" aria-live="polite"><div class="empty">불러오는 중…</div></div>
+    </section>
+
+    <a class="btn block" href="submit.html">건의·질문 남기기</a>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/board.js"></script>
+  <script>GHBoard.initBoard();</script>
+</body>
+</html>

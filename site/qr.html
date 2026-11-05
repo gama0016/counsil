@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>장소별 QR 인쇄</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+  <style id="page-size">@page { size: A4; margin: 0; }</style>
+  <style>
+    .controls { margin: 20px auto; }
+    .loc-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .posters { display: flex; flex-direction: column; align-items: center; gap: 20px; padding-bottom: 40px; }
+    .poster {
+      width: 210mm; height: 297mm; background: #fff; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; overflow: hidden; color: var(--text);
+    }
+    .poster.a5 { width: 148mm; height: 210mm; font-size: 70.5%; }
+    .poster .top { background: var(--deep); color: #fff; padding: 14mm 14mm 12mm; }
+    .poster.a5 .top { padding: 10mm 10mm 8mm; }
+    .poster .team { font-size: 1.1em; opacity: .85; display: flex; align-items: center; gap: 3mm; }
+    .poster .team img { width: 11mm; height: 11mm; border-radius: 2.5mm; }
+    .poster.a5 .team img { width: 8mm; height: 8mm; }
+    .poster h1 { color: #fff; font-size: 3.6em; font-weight: 800; margin: 6mm 0 2mm; line-height: 1.2; }
+    .poster .lead { font-size: 1.5em; color: var(--gold); font-weight: 700; margin: 0; }
+    .poster .mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8mm; }
+    .poster .qr svg { width: 110mm; height: 110mm; display: block; }
+    .poster.a5 .qr svg { width: 82mm; height: 82mm; }
+    .poster .scan { font-size: 1.6em; font-weight: 800; color: var(--deep); margin-top: 5mm; }
+    .poster .url { font-size: 1.05em; color: var(--muted); margin-top: 1mm; }
+    .poster .promises { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; background: var(--bg2); }
+    .poster .promises div { padding: 7mm 4mm; text-align: center; border-right: 1px solid var(--line); }
+    .poster .promises div:last-child { border-right: 0; }
+    .poster .promises b { display: block; color: var(--gold); font-size: 2em; font-weight: 800; line-height: 1.2; }
+    .poster .promises span { font-size: 1.1em; color: var(--deep); font-weight: 700; }
+    .poster .place { padding: 4mm 14mm; font-size: .95em; color: var(--muted); display: flex; justify-content: space-between; }
+    @media print {
+      body { background: #fff; }
+      .no-print, #site-header { display: none !important; }
+      .posters { gap: 0; padding: 0; }
+      .poster { box-shadow: none; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+  </style>
+</head>
+<body>
+  <header id="site-header" class="no-print"></header>
+
+  <div class="wrap controls no-print">
+    <h1>장소별 QR 인쇄</h1>
+    <p class="small muted">장소마다 주소 끝에 <code>?src=장소코드</code>가 붙어, 어느 QR로 들어왔는지만 기록됩니다(개인 식별 정보 아님). 장소 목록은 <code>assets/config.js</code>의 LOCATIONS에서 수정.</p>
+    <div class="card">
+      <span class="label">장소</span>
+      <div class="loc-list chips" id="locs"></div>
+      <span class="label">용지</span>
+      <div class="chips" style="margin-bottom:14px">
+        <input type="radio" name="size" id="s-a4" value="a4" checked><label for="s-a4">A4</label>
+        <input type="radio" name="size" id="s-a5" value="a5"><label for="s-a5">A5</label>
+      </div>
+      <div class="save-row" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" type="button" onclick="window.print()">인쇄 / PDF 저장</button>
+        <button class="btn ghost" type="button" id="dl">QR 이미지(SVG) 내려받기</button>
+      </div>
+      <p class="hint">인쇄 창에서 '배경 그래픽' 켜기, 여백 '없음' 선택. 부착 전 휴대폰으로 실제 스캔 확인.</p>
+    </div>
+  </div>
+
+  <div class="posters" id="posters"></div>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/vendor/qrcode.js"></script>
+  <script src="assets/qr.js"></script>
+</body>
+</html>

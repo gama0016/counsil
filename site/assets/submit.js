@@ -1,0 +1,88 @@
+/* 건의·질문 접수 화면 */
+(function () {
+  var f = document.getElementById('f');
+  var err = document.getElementById('err');
+  var send = document.getElementById('send');
+  var content = document.getElementById('content');
+  var count = document.getElementById('count');
+  var shownAt = Date.now();
+  var COOLDOWN_MS = 60000;
+
+  // 주소의 ?type=건의|질문 으로 유형 미리 선택
+  var qType = new URLSearchParams(location.search).get('type');
+  if (qType === '질문') document.getElementById('t-q').checked = true;
+  else if (qType === '건의') document.getElementById('t-s').checked = true;
+
+  if (!GH.apiReady()) {
+    document.getElementById('not-ready').innerHTML = GH.notReadyHtml();
+    send.disabled = true;
+  }
+
+  content.addEventListener('input', function () { count.textContent = content.value.length; });
+
+  function showError(msg) {
+    err.innerHTML = '<div class="notice error">' + GH.esc(msg) + '</div>';
+    err.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function lastSent() {
+    try { return Number(localStorage.getItem('gh_last') || 0); } catch (e) { return 0; }
+  }
+
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    err.innerHTML = '';
+    var type = (f.querySelector('input[name="type"]:checked') || {}).value;
+    var category = (f.querySelector('input[name="category"]:checked') || {}).value;
+    var text = content.value.trim();
+    if (!type) return showError('건의인지 질문인지 선택해 주세요.');
+    if (!category) return showError('분류를 선택해 주세요.');
+    if (text.length < 5) return showError('내용을 5자 이상 적어 주세요.');
+
+    var wait = COOLDOWN_MS - (Date.now() - lastSent());
+    if (wait > 0) return showError('연속 접수는 1분 간격으로 가능합니다. ' + Math.ceil(wait / 1000) + '초 후 다시 보내 주세요.');
+
+    send.disabled = true;
+    send.textContent = '보내는 중…';
+    GH.apiPost('submit', {
+      type: type,
+      category: category,
+      content: text,
+      contact: document.getElementById('contact').value.trim(),
+      consent: document.getElementById('consent').checked ? 'Y' : 'N',
+      src: GH.SRC,
+      hp: document.getElementById('website').value,
+      elapsed: Date.now() - shownAt
+    }).catch(function () {
+      return { ok: false, error: '네트워크 오류. 인터넷 연결을 확인 후 다시 보내 주세요.' };
+    }).then(function (res) {
+      send.disabled = false;
+      send.textContent = '익명으로 보내기';
+      if (!res.ok) return showError(res.error || '접수 실패. 잠시 후 다시 시도해 주세요.');
+      try { localStorage.setItem('gh_last', String(Date.now())); } catch (e2) { /* 무시 */ }
+      GH.addMine({ id: res.id, code: res.code, type: res.type, at: new Date().toISOString() });
+      showDone(res);
+    });
+  });
+
+  function showDone(res) {
+    document.getElementById('form-view').classList.add('hidden');
+    document.getElementById('done-view').classList.remove('hidden');
+    document.getElementById('r-id').textContent = res.id;
+    document.getElementById('r-code').textContent = res.code;
+    document.getElementById('r-due').textContent = res.type === '질문'
+      ? '답변 기한: ' + GH.fmtDateTime(res.dueAt) + '까지'
+      : '회신 기한: ' + GH.fmtDate(res.dueAt) + '까지 (결과 또는 진행 상황)';
+    document.getElementById('go-lookup').href =
+      'board.html?id=' + encodeURIComponent(res.id) + '&code=' + encodeURIComponent(res.code);
+    var copyBtn = document.getElementById('copy');
+    copyBtn.onclick = function () {
+      var t = '개화 소통 창구 접수번호 ' + res.id + ' / 조회 코드 ' + res.code;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+        .then(function () { copyBtn.textContent = '복사됨'; })
+        .catch(function () { copyBtn.textContent = '복사 불가: 캡처해 주세요'; });
+    };
+    window.scrollTo(0, 0);
+    document.getElementById('done-h').focus();
+  }
+})();
