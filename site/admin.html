@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>운영진 화면</title>
-  <meta name="theme-color" content="#1E3A2F">
+  <meta name="theme-color" content="#004336">
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,14 +15,14 @@
     .admin-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
     .admin-stats { grid-template-columns: repeat(4, 1fr); }
     .admin-stats .stat { cursor: pointer; border: 2px solid transparent; font: inherit; color: inherit; }
-    .admin-stats .stat[aria-pressed="true"] { border-color: var(--green); }
+    .admin-stats .stat[aria-pressed="true"] { border-color: var(--blue); }
     .admin-stats .stat.over b { color: var(--over); }
     .admin-stats .stat.soon b { color: var(--soon); }
     .filters { flex-wrap: wrap; }
     .filters select { flex: 1 1 120px; }
     details.adm { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 10px; border-left: 6px solid transparent; }
     details.adm.over { border-left-color: var(--over); background: #FFF7F6; }
-    details.adm.soon { border-left-color: var(--gold); background: #FFFCF4; }
+    details.adm.soon { border-left-color: #E0A800; background: #FFFCF4; }
     details.adm summary { list-style: none; cursor: pointer; padding: 14px 16px; }
     details.adm summary::-webkit-details-marker { display: none; }
     details.adm .preview { font-size: .9rem; margin-top: 6px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -34,7 +34,7 @@
     .badge.flag { background: var(--over-bg); color: var(--over); }
     .save-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .save-msg { font-size: .875rem; }
-    .linkish { background: none; border: 0; color: var(--green); text-decoration: underline; font: inherit; font-size: .85rem; padding: 0; cursor: pointer; }
+    .linkish { background: none; border: 0; color: var(--navy); text-decoration: underline; font: inherit; font-size: .85rem; padding: 0; cursor: pointer; }
   </style>
 </head>
 <body>

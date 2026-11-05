@@ -20,13 +20,13 @@
       display: flex; flex-direction: column; overflow: hidden; color: var(--text);
     }
     .poster.a5 { width: 148mm; height: 210mm; font-size: 70.5%; }
-    .poster .top { background: var(--deep); color: #fff; padding: 14mm 14mm 12mm; }
+    .poster .top { background: var(--deep); color: #fff; padding: 14mm 14mm 12mm; border-bottom: 2.5mm solid; border-image: var(--tri) 1; }
     .poster.a5 .top { padding: 10mm 10mm 8mm; }
     .poster .team { font-size: 1.1em; opacity: .85; display: flex; align-items: center; gap: 3mm; }
     .poster .team img { width: 11mm; height: 11mm; border-radius: 2.5mm; }
     .poster.a5 .team img { width: 8mm; height: 8mm; }
     .poster h1 { color: #fff; font-size: 3.6em; font-weight: 800; margin: 6mm 0 2mm; line-height: 1.2; }
-    .poster .lead { font-size: 1.5em; color: var(--gold); font-weight: 700; margin: 0; }
+    .poster .lead { font-size: 1.5em; color: var(--red-tint); font-weight: 700; margin: 0; }
     .poster .mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8mm; }
     .poster .qr svg { width: 110mm; height: 110mm; display: block; }
     .poster.a5 .qr svg { width: 82mm; height: 82mm; }
@@ -35,7 +35,7 @@
     .poster .promises { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; background: var(--bg2); }
     .poster .promises div { padding: 7mm 4mm; text-align: center; border-right: 1px solid var(--line); }
     .poster .promises div:last-child { border-right: 0; }
-    .poster .promises b { display: block; color: var(--gold); font-size: 2em; font-weight: 800; line-height: 1.2; }
+    .poster .promises b { display: block; color: var(--red); font-size: 2em; font-weight: 800; line-height: 1.2; }
     .poster .promises span { font-size: 1.1em; color: var(--deep); font-weight: 700; }
     .poster .place { padding: 4mm 14mm; font-size: .95em; color: var(--muted); display: flex; justify-content: space-between; }
     @media print {
