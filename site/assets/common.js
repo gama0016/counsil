@@ -100,7 +100,6 @@
     { href: 'index.html', label: '홈' },
     { href: 'submit.html', label: '건의·질문' },
     { href: 'board.html', label: '처리 현황' },
-    { href: 'pledges.html', label: '공약' },
     { href: 'about.html', label: '운영 원칙' }
   ];
 

@@ -99,7 +99,7 @@ const { createServer } = require('./dev-server');
     assert.ok((await page.textContent('#lookup-result')).includes('회신 완료'));
 
     // 7) 나머지 화면 오류 없이 열림 + 가로 스크롤 없음
-    for (const p of ['pledges.html', 'about.html', 'qr.html', 'index.html']) {
+    for (const p of ['about.html', 'qr.html', 'index.html']) {
       await page.goto(base + p);
       await page.waitForLoadState('networkidle');
       if (p === 'qr.html') assert.ok(await page.locator('.poster svg').count() > 0, 'QR 생성');
