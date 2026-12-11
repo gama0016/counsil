@@ -2,10 +2,13 @@
 (function () {
   var esc = GH.esc;
 
+  // 반영 불가 = 마지막 단계(답변)까지 진행, 이름만 '반영 불가'로 표시
   function stepsHtml(status) {
-    var idx = GH.STEPS.indexOf(status);
+    var steps = GH.STEPS.slice();
+    if (status === '반영 불가') steps[steps.length - 1] = '반영 불가';
+    var idx = steps.indexOf(status);
     return '<ol class="steps" aria-label="처리 단계: ' + esc(status) + '">' +
-      GH.STEPS.map(function (s, i) { return '<li' + (i <= idx ? ' class="on"' : '') + '>' + s + '</li>'; }).join('') +
+      steps.map(function (s, i) { return '<li' + (i <= idx ? ' class="on"' : '') + '>' + s + '</li>'; }).join('') +
       '</ol>';
   }
 
@@ -15,11 +18,12 @@
       ? '<p class="item-summary">' + esc(it.summary) + '</p>'
       : '<p class="item-summary muted">비공개 건(본인 조회)</p>';
     var reply = it.reply
-      ? '<div class="item-reply"><b>총과대단 회신' + (it.repliedAt ? ' · ' + GH.fmtDate(it.repliedAt) : '') + '</b>' + esc(it.reply) + '</div>'
+      ? '<div class="item-reply"><b>총학생회 답변' + (it.repliedAt ? ' · ' + GH.fmtDate(it.repliedAt) : '') + '</b>' + esc(it.reply) + '</div>'
       : '';
     var meta = '접수 ' + GH.fmtDate(it.createdAt) +
-      (it.forwardedAt ? ' · 전달 ' + GH.fmtDate(it.forwardedAt) : '') +
-      (it.status !== '회신 완료' && it.dueAt ? ' · 회신 기한 ' + (it.type === '질문' ? GH.fmtDateTime(it.dueAt) : GH.fmtDate(it.dueAt)) : '');
+      (it.dept ? ' · 담당 ' + esc(it.dept) : '') +
+      (it.transferredAt ? ' · 이관 ' + GH.fmtDate(it.transferredAt) : '') +
+      (!GH.isDone(it.status) && it.dueAt ? ' · 답변 기한 ' + (it.type === '질문' ? GH.fmtDateTime(it.dueAt) : GH.fmtDate(it.dueAt)) : '');
     return '<article class="item">' +
       '<div class="item-top">' +
         '<span class="item-id">' + esc(it.id) + '</span>' +
@@ -44,7 +48,7 @@
       var s = res.stats;
       var statsHtml = '<div class="stats">' +
         '<div class="stat"><b>' + s.total + '</b><span>전체 접수</span></div>' +
-        '<div class="stat"><b>' + s.replied + '</b><span>회신 완료</span></div>' +
+        '<div class="stat"><b>' + s.replied + '</b><span>답변 완료</span></div>' +
         '<div class="stat"><b>' + s.open + '</b><span>처리 중</span></div>' +
       '</div>';
       var list = res.items.slice(0, n);
@@ -64,12 +68,15 @@
     var fCat = document.getElementById('f-cat');
     var fStatus = document.getElementById('f-status');
     var data = null;
+    fCat.innerHTML = '<option value="">전체 분류</option>' + (window.SITE.CATEGORIES || []).map(function (c) {
+      return '<option>' + esc(c.name) + '</option>';
+    }).join('');
 
     function renderList() {
       if (!data) return;
       var items = data.items.filter(function (it) {
         return (!fCat.value || it.category === fCat.value) &&
-               (!fStatus.value || (fStatus.value === 'open' ? it.status !== '회신 완료' : it.status === fStatus.value));
+               (!fStatus.value || (fStatus.value === 'open' ? !GH.isDone(it.status) : fStatus.value === 'done' ? GH.isDone(it.status) : it.status === fStatus.value));
       });
       listEl.innerHTML = items.length
         ? items.map(function (it) { return itemHtml(it, data.now); }).join('')
@@ -126,8 +133,8 @@
       var rate = s.replied ? Math.round(s.onTime / s.replied * 100) + '%' : '–';
       statsEl.innerHTML =
         '<div class="stat"><b>' + s.total + '</b><span>전체 접수</span></div>' +
-        '<div class="stat"><b>' + s.replied + '</b><span>회신 완료</span></div>' +
-        '<div class="stat"><b>' + rate + '</b><span>기한 내 회신</span></div>';
+        '<div class="stat"><b>' + s.replied + '</b><span>답변 완료</span></div>' +
+        '<div class="stat"><b>' + rate + '</b><span>기한 내 답변</span></div>';
       renderList();
     });
   }

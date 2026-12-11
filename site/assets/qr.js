@@ -29,13 +29,13 @@
   function render() {
     var sz = size();
     document.getElementById('page-size').textContent = '@page { size: ' + sz.toUpperCase() + '; margin: 0; }';
-    var label = S.PHASE === 'campaign' ? S.CANDIDATE_NAME : S.TEAM_NAME;
+    var label = GH.orgLabel();
     document.getElementById('posters').innerHTML = selected().map(function (l) {
       var url = urlFor(l.src);
       return '<section class="poster ' + sz + '">' +
         '<div class="top">' +
           '<div class="team"><img src="assets/mark.svg" alt="">' + esc(label) + '</div>' +
-          '<h1>익명 소리함</h1>' +
+          '<h1>총학생회 익명 소리함</h1>' +
           '<p class="lead">이름·학번 없이, 건의·질문 남기기</p>' +
         '</div>' +
         '<div class="mid">' +
@@ -44,11 +44,11 @@
           '<div class="url">' + esc(S.BASE_URL.replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</div>' +
         '</div>' +
         '<div class="promises">' +
-          '<div><b>24시간</b><span>질문 답변</span></div>' +
-          '<div><b>7일</b><span>건의 회신</span></div>' +
+          '<div><b>48시간</b><span>질문 답변</span></div>' +
+          '<div><b>12일</b><span>건의 답변</span></div>' +
           '<div><b>공개</b><span>처리 현황</span></div>' +
         '</div>' +
-        '<div class="place"><span>' + esc(S.SLOGAN) + '</span><span>' + esc(l.name) + '</span></div>' +
+        '<div class="place"><span>' + esc(S.SLOGAN || '공지·처리 현황도 이 주소에서') + '</span><span>' + esc(l.name) + '</span></div>' +
       '</section>';
     }).join('');
   }

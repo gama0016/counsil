@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- '개화' 마크: 세 꽃잎 = 연암대 심볼 3색(LG Red·Yonam Gray·Yonam Blue) -->
+  <!-- 임시 마크: 세 꽃잎 = 연암대 심볼 3색(LG Red·Yonam Gray·Yonam Blue). 총학생회 로고 확정 시 교체 -->
   <defs>
     <linearGradient id="r" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#DF0040"/><stop offset="1" stop-color="#A50034"/>

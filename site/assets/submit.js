@@ -7,6 +7,23 @@
   var count = document.getElementById('count');
   var shownAt = Date.now();
   var COOLDOWN_MS = 60000;
+  var S = window.SITE;
+
+  // 분류·계열 선택지: config.js 기준
+  var cats = S.CATEGORIES || [];
+  document.getElementById('cats').innerHTML = cats.map(function (c, i) {
+    return '<input type="radio" name="category" id="c' + (i + 1) + '" value="' + GH.esc(c.name) + '">' +
+      '<label for="c' + (i + 1) + '">' + GH.esc(c.name) + '</label>';
+  }).join('');
+  f.addEventListener('change', function (e) {
+    if (e.target.name !== 'category') return;
+    var c = cats.filter(function (x) { return x.name === e.target.value; })[0];
+    document.getElementById('cat-hint').textContent = c && c.hint ? c.name + ': ' + c.hint : '';
+  });
+  var div = document.getElementById('division');
+  div.insertAdjacentHTML('beforeend', (S.DIVISIONS || []).map(function (d) {
+    return '<option>' + GH.esc(d) + '</option>';
+  }).join(''));
 
   // 주소의 ?type=건의|질문 으로 유형 미리 선택
   var qType = new URLSearchParams(location.search).get('type');
@@ -47,6 +64,7 @@
     GH.apiPost('submit', {
       type: type,
       category: category,
+      division: div.value,
       content: text,
       contact: document.getElementById('contact').value.trim(),
       consent: document.getElementById('consent').checked ? 'Y' : 'N',
@@ -72,12 +90,12 @@
     document.getElementById('r-code').textContent = res.code;
     document.getElementById('r-due').textContent = res.type === '질문'
       ? '답변 기한: ' + GH.fmtDateTime(res.dueAt) + '까지'
-      : '회신 기한: ' + GH.fmtDate(res.dueAt) + '까지 (결과 또는 진행 상황)';
+      : '답변 기한: ' + GH.fmtDate(res.dueAt) + '까지 (결과 또는 진행 상황)';
     document.getElementById('go-lookup').href =
       'board.html?id=' + encodeURIComponent(res.id) + '&code=' + encodeURIComponent(res.code);
     var copyBtn = document.getElementById('copy');
     copyBtn.onclick = function () {
-      var t = '개화 소통 창구 접수번호 ' + res.id + ' / 조회 코드 ' + res.code;
+      var t = S.ORG_NAME + ' 접수번호 ' + res.id + ' / 조회 코드 ' + res.code;
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
         .then(function () { copyBtn.textContent = '복사됨'; })
         .catch(function () { copyBtn.textContent = '복사 불가: 캡처해 주세요'; });

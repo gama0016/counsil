@@ -1,4 +1,4 @@
-/* 백엔드(Code.gs) 단위 테스트 — 실행: node --test tools/ */
+/* 백엔드(Code.gs) 단위 테스트 — 실행: node --test tools/*.test.js */
 process.env.TZ = 'Asia/Seoul';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -9,11 +9,11 @@ const KEY = 'test-admin-key-0000000000';
 function env() {
   const { ctx, services } = loadGas();
   ctx.setup();
-  services._props.ADMIN_KEYS = JSON.stringify({ '이현호': KEY });
+  services._props.ADMIN_KEYS = JSON.stringify({ '소통부장': KEY });
   const post = (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).getContent());
   const get = (params) => JSON.parse(ctx.doGet({ parameter: params }).getContent());
   const submit = (over = {}) => post(Object.assign({
-    action: 'submit', type: '건의', category: '시설', content: '원예관 2층 정수기가 고장났어요', contact: '', consent: 'Y', src: 'cafe', elapsed: 5000
+    action: 'submit', type: '건의', category: '복지', content: '도서관 앞 우산 대여를 늘려 주세요', contact: '', consent: 'Y', src: 'cafe', elapsed: 5000
   }, over));
   const sheet = () => services._sheets['사이트 대장'];
   return { ctx, services, post, get, submit, sheet };
@@ -34,6 +34,7 @@ test('접수: 입력 검증·자동 제출 차단·중복 차단', () => {
   const e = env();
   assert.strictEqual(e.submit({ type: '' }).ok, false);
   assert.strictEqual(e.submit({ category: '없는분류' }).ok, false);
+  assert.strictEqual(e.submit({ division: '없는계열' }).ok, false);
   assert.strictEqual(e.submit({ content: '짧음' }).ok, false);
   assert.strictEqual(e.submit({ content: 'x'.repeat(2001) }).ok, false);
   assert.strictEqual(e.submit({ hp: 'bot' }).ok, false);
@@ -59,15 +60,22 @@ test('접수: 수식 주입 방지, 개인정보 자동 표시', () => {
   assert.match(row[map.flags - 1], /전화번호/);
 });
 
-test('기한: 건의 7일, 질문은 응답 시간(평일 9~22시) 시작부터 24시간', () => {
+test('기한: 건의 12일(이관 3 + 처리 계획 7 + 답변 2), 질문 48시간', () => {
   const { ctx } = env();
   const at = (s) => new Date(s + '+09:00');
   const iso = (d) => new Date(d.getTime() + 9 * 3600000).toISOString().slice(0, 16);
-  assert.strictEqual(iso(ctx.computeDue_('건의', at('2026-11-06T15:00:00'))), '2026-11-13T15:00');
-  assert.strictEqual(iso(ctx.computeDue_('질문', at('2026-11-04T10:00:00'))), '2026-11-05T10:00'); // 수 → 목
-  assert.strictEqual(iso(ctx.computeDue_('질문', at('2026-11-04T07:00:00'))), '2026-11-05T09:00'); // 이른 아침 → 9시 기준
-  assert.strictEqual(iso(ctx.computeDue_('질문', at('2026-11-06T23:00:00'))), '2026-11-10T09:00'); // 금 밤 → 월 9시 + 24h
-  assert.strictEqual(iso(ctx.computeDue_('질문', at('2026-11-07T12:00:00'))), '2026-11-10T09:00'); // 토 → 월 9시 + 24h
+  assert.strictEqual(iso(ctx.computeDue_('건의', at('2027-03-02T15:00:00'))), '2027-03-14T15:00');
+  assert.strictEqual(iso(ctx.computeDue_('질문', at('2027-03-05T23:00:00'))), '2027-03-07T23:00');
+});
+
+test('접수: 계열(선택) 기록', () => {
+  const e = env();
+  assert.ok(e.submit({ division: '스마트원예계열' }).ok);
+  assert.ok(e.submit({ content: '계열 미선택 건입니다' }).ok);
+  const map = e.ctx.headerMap_(e.sheet());
+  assert.strictEqual(e.sheet().rows[1][map.division - 1], '스마트원예계열');
+  assert.strictEqual(e.sheet().rows[2][map.division - 1], '');
+  assert.strictEqual(e.post({ action: 'admin_list', key: KEY }).items[1].division, '스마트원예계열');
 });
 
 test('보드: 게시(Y)+요약+공개 동의가 모두 있어야 공개', () => {
@@ -79,7 +87,7 @@ test('보드: 게시(Y)+요약+공개 동의가 모두 있어야 공개', () => 
   // 요약 없이 게시 시도 → 거부
   let r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { publish: 'Y' } });
   assert.strictEqual(r.ok, false);
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { publish: 'Y', summary: '원예관 정수기 수리 요청' } });
+  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { publish: 'Y', summary: '우산 대여 확대 요청' } });
   assert.ok(r.ok, JSON.stringify(r));
   // 미동의 건 게시 시도 → 거부
   r = e.post({ action: 'admin_update', key: KEY, id: b.id, fields: { publish: 'Y', summary: '요약' } });
@@ -87,28 +95,52 @@ test('보드: 게시(Y)+요약+공개 동의가 모두 있어야 공개', () => 
 
   const board = e.get({ action: 'board' });
   assert.strictEqual(board.items.length, 1);
-  assert.strictEqual(board.items[0].summary, '원예관 정수기 수리 요청');
+  assert.strictEqual(board.items[0].summary, '우산 대여 확대 요청');
   assert.strictEqual(board.items[0].content, undefined, '원문 미노출');
   assert.strictEqual(board.items[0].contact, undefined, '연락처 미노출');
   assert.strictEqual(board.stats.total, 2);
 });
 
-test('관리자: 담당 지정 시 배정, 회신 완료는 회신 내용 필수·회신일 기록', () => {
+test('관리자: 부서 지정 시 이관·이관일 기록, 처리 중은 처리계획 회신일, 완료는 답변 필수', () => {
   const e = env();
   const a = e.submit();
-  let r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { assignee: '정인서' } });
-  assert.ok(r.ok);
-  let item = e.post({ action: 'admin_list', key: KEY }).items[0];
-  assert.strictEqual(item.status, '배정');
-  assert.strictEqual(item.updatedBy, '이현호');
+  let r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '이관' } });
+  assert.strictEqual(r.ok, false, '부서 없이 이관 불가');
+  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { dept: '복지부' } });
+  assert.ok(r.ok, JSON.stringify(r));
+  let list = e.post({ action: 'admin_list', key: KEY });
+  let item = list.items[0];
+  assert.strictEqual(item.status, '이관');
+  assert.ok(item.transferredAt);
+  assert.ok(item.planDue && item.transferDue);
+  assert.strictEqual(item.updatedBy, '소통부장');
+  assert.strictEqual(list.dept, '소통부');
+  assert.strictEqual(list.options.routing['복지'], '복지부');
 
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '회신 완료' } });
+  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '처리 중' } });
+  assert.ok(r.ok);
+  assert.ok(e.post({ action: 'admin_list', key: KEY }).items[0].planAt);
+
+  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료' } });
   assert.strictEqual(r.ok, false);
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '회신 완료', reply: '생활관에 전달, 11.10 수리 완료' } });
+  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '반영 불가' } });
+  assert.match(r.error, /사유/);
+  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료', reply: '우산 20개 추가 구매 예정' } });
   assert.ok(r.ok);
   item = e.post({ action: 'admin_list', key: KEY }).items[0];
   assert.ok(item.repliedAt);
   assert.strictEqual(e.get({ action: 'board' }).stats.onTime, 1);
+
+  // 다시 처리 중으로 되돌리면 답변일 비움
+  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '처리 중' } });
+  assert.strictEqual(e.post({ action: 'admin_list', key: KEY }).items[0].repliedAt, '');
+});
+
+test('관리자: 질문은 부서 이관 없이 바로 답변 가능', () => {
+  const e = env();
+  const q = e.submit({ type: '질문', category: '학사', content: '수강 정정 기간이 언제인가요?' });
+  const r = e.post({ action: 'admin_update', key: KEY, id: q.id, fields: { status: '답변 완료', reply: '3월 4일~8일입니다.' } });
+  assert.ok(r.ok, JSON.stringify(r));
 });
 
 test('관리자: 잘못된 키 거부(반복 실패 후에도 정상 키는 접속 가능)', () => {
@@ -117,7 +149,7 @@ test('관리자: 잘못된 키 거부(반복 실패 후에도 정상 키는 접�
   assert.strictEqual(bad.ok, false);
   assert.strictEqual(bad.auth, false);
   for (let i = 0; i < 20; i++) e.post({ action: 'admin_login', key: 'wrong-key-wrong-key-123' });
-  assert.strictEqual(e.post({ action: 'admin_login', key: KEY }).name, '이현호');
+  assert.strictEqual(e.post({ action: 'admin_login', key: KEY }).name, '소통부장');
 });
 
 test('조회: 조회 코드 10회 실패 시 해당 건 잠금', () => {
@@ -130,7 +162,7 @@ test('조회: 조회 코드 10회 실패 시 해당 건 잠금', () => {
 test('조회: 비공개 건은 조회 코드 필요, 코드 일치 시 회신 확인', () => {
   const e = env();
   const a = e.submit({ consent: 'N' });
-  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '회신 완료', reply: '답변입니다' } });
+  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료', reply: '답변입니다' } });
 
   assert.strictEqual(e.get({ action: 'lookup', id: a.id }).ok, false);
   assert.strictEqual(e.post({ action: 'lookup', id: a.id, code: 'ZZZZZ' }).ok, false);
@@ -141,15 +173,39 @@ test('조회: 비공개 건은 조회 코드 필요, 코드 일치 시 회신 �
   assert.strictEqual(e.post({ action: 'lookup', id: '없는번호' }).ok, false);
 });
 
-test('연락처 자동 삭제: 회신 후 14일 경과 건만', () => {
+test('연락처 자동 삭제: 답변 후 14일 경과 건만', () => {
   const e = env();
   const a = e.submit({ contact: 'kakao_id' });
   const b = e.submit({ content: '두 번째 건의 내용', contact: 'mail@x.com' });
-  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '회신 완료', reply: '완료' } });
-  e.post({ action: 'admin_update', key: KEY, id: b.id, fields: { status: '회신 완료', reply: '완료' } });
+  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료', reply: '완료' } });
+  e.post({ action: 'admin_update', key: KEY, id: b.id, fields: { status: '답변 완료', reply: '완료' } });
   const map = e.ctx.headerMap_(e.sheet());
   e.sheet().rows[1][map.repliedAt - 1] = new Date(Date.now() - 15 * 86400000);
   e.ctx.purgeContacts();
   assert.strictEqual(e.sheet().rows[1][map.contact - 1], '');
   assert.strictEqual(e.sheet().rows[2][map.contact - 1], 'mail@x.com');
+});
+
+test('공지: 게시=Y·게시일 지난 글만, 고정 먼저·최신순, https 링크만', () => {
+  const e = env();
+  const n = e.services._sheets['공지'];
+  assert.strictEqual(n.rows.length, 2, '예시 행 1개');
+  assert.strictEqual(e.get({ action: 'notices' }).items.length, 0, '예시는 게시=N');
+  const map = e.ctx.headerMap_(n, e.ctx.NOTICE_COLUMNS);
+  const add = (o) => {
+    const row = [];
+    for (const k in o) row[map[k] - 1] = o[k];
+    n.rows.push(row);
+  };
+  const day = (d) => new Date(Date.now() + d * 86400000);
+  add({ date: day(-3), kind: '공지', title: '오래된 공지', body: '본문', publish: 'Y', pin: 'N' });
+  add({ date: day(-1), kind: '행사', title: '새 행사', body: '본문', link: 'https://example.com/a', publish: 'Y', pin: 'N' });
+  add({ date: day(-5), kind: '복지', title: '고정 글', body: '본문', link: 'javascript:alert(1)', publish: 'Y', pin: 'Y' });
+  add({ date: day(2), kind: '공지', title: '예약 글', body: '본문', publish: 'Y', pin: 'N' });
+  add({ date: day(-1), kind: '공지', title: '미게시 글', body: '본문', publish: 'N', pin: 'N' });
+  const items = e.get({ action: 'notices' }).items;
+  assert.deepStrictEqual(items.map((x) => x.title), ['고정 글', '새 행사', '오래된 공지']);
+  assert.strictEqual(items[0].link, '', '위험 링크 제거');
+  assert.strictEqual(items[1].link, 'https://example.com/a');
+  assert.strictEqual(e.get({ action: 'notices', limit: '1' }).items.length, 1);
 });

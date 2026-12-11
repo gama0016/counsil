@@ -1,11 +1,13 @@
-/* 운영진 화면: 로그인·목록·상태 변경·회신 작성·공개 설정 */
+/* 운영진 화면: 로그인·목록·이관·상태 변경·답변 작성·공개 설정 */
 (function () {
   var esc = GH.esc;
   var KEY_STORE = 'gh_admin_key';
   var key = '';
   var me = '';
+  var myDept = '';
   var data = null;
-  var quick = ''; // 'over' | 'soon' | 'flag' | ''
+  var quick = ''; // 'late' | 'over' | 'soon' | 'flag' | ''
+  var HOUR = 3600000;
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -26,12 +28,21 @@
       });
   }
 
-  // ── 기한 상태: over(초과) / soon(질문 6시간·건의 24시간 이내) / '' ──
+  // ── 기한 상태 ──
+  // over: 답변 기한 초과 / late: 단계 지연(접수 3일 넘게 미이관, 이관 7일 넘게 처리 계획 없음)
+  // soon: 답변 기한 임박(질문 12시간·건의 48시간 이내) / ''
+  function stageLate(it, now) {
+    var t = new Date(now);
+    if (it.status === '접수' && it.transferDue && new Date(it.transferDue) < t) return '이관 지연';
+    if (it.status === '이관' && it.planDue && new Date(it.planDue) < t) return '처리 계획 지연';
+    return '';
+  }
   function urgency(it, now) {
-    if (it.status === '회신 완료' || !it.dueAt) return '';
+    if (GH.isDone(it.status) || !it.dueAt) return '';
     var ms = new Date(it.dueAt) - new Date(now);
     if (ms < 0) return 'over';
-    if (ms < (it.type === '질문' ? 6 : 24) * 3600000) return 'soon';
+    if (stageLate(it, now)) return 'late';
+    if (ms < (it.type === '질문' ? 12 : 48) * HOUR) return 'soon';
     return '';
   }
 
@@ -42,47 +53,59 @@
         if (res.auth !== false) $('alist').innerHTML = '<div class="notice error">' + esc(res.error) + '</div>';
         return;
       }
-      data = res; me = res.name;
-      $('who').textContent = me + ' 님';
+      var first = !data;
+      data = res; me = res.name; myDept = res.dept;
+      $('who').textContent = me + (myDept ? ' (' + myDept + ')' : '');
+      if (first) fillFilters();
       render();
     });
+  }
+
+  function fillFilters() {
+    var o = data.options;
+    $('f-cat').innerHTML = '<option value="">전체 분류</option>' + o.categories.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('');
+    $('f-dept').innerHTML = '<option value="">전체 부서</option>' +
+      (myDept ? '<option value="me">내 부서(' + esc(myDept) + ')</option>' : '') +
+      '<option value="none">미이관</option>' +
+      o.departments.map(function (d) { return '<option>' + esc(d) + '</option>'; }).join('');
   }
 
   function render() {
     var now = data.now;
     var items = data.items;
-    var open = items.filter(function (it) { return it.status !== '회신 완료'; });
-    var counts = {
-      open: open.length,
-      over: open.filter(function (it) { return urgency(it, now) === 'over'; }).length,
-      soon: open.filter(function (it) { return urgency(it, now) === 'soon'; }).length,
-      flag: items.filter(function (it) { return it.flags && it.publish !== 'Y'; }).length
-    };
-    $('astats').innerHTML = [
-      ['', counts.open, '미완료', ''],
-      ['over', counts.over, '기한 초과', 'over'],
-      ['soon', counts.soon, '기한 임박', 'soon'],
-      ['flag', counts.flag, '검토 필요', '']
-    ].map(function (s) {
+    var open = items.filter(function (it) { return !GH.isDone(it.status); });
+    var count = function (u) { return open.filter(function (it) { return urgency(it, now) === u; }).length; };
+    var isFlag = function (it) { return it.flags && it.publish !== 'Y'; };
+    var stats = [
+      ['', open.length, '미완료', ''],
+      ['new', open.filter(function (it) { return it.status === '접수'; }).length, '새 접수', ''],
+      ['late', count('late'), '단계 지연', 'late'],
+      ['over', count('over'), '기한 초과', 'over'],
+      ['soon', count('soon'), '기한 임박', 'soon'],
+      ['flag', items.filter(isFlag).length, '검토 필요', '']
+    ];
+    $('astats').innerHTML = stats.map(function (s) {
       return '<button type="button" class="stat ' + s[3] + '" data-q="' + s[0] + '" aria-pressed="' + (quick === s[0]) + '"><b>' + s[1] + '</b><span>' + s[2] + '</span></button>';
     }).join('');
     Array.prototype.forEach.call($('astats').querySelectorAll('button'), function (b) {
       b.onclick = function () { quick = b.dataset.q; if (quick) $('f-status').value = quick === 'flag' ? '' : 'open'; render(); };
     });
 
-    var fs = $('f-status').value, fc = $('f-cat').value, fw = $('f-who').value;
+    var fs = $('f-status').value, fc = $('f-cat').value, fd = $('f-dept').value;
     var list = items.filter(function (it) {
-      if (fs === 'open' && it.status === '회신 완료') return false;
+      if (fs === 'open' && GH.isDone(it.status)) return false;
       if (fs && fs !== 'open' && it.status !== fs) return false;
       if (fc && it.category !== fc) return false;
-      if (fw === 'me' && it.assignee !== me) return false;
-      if (fw === 'none' && it.assignee) return false;
-      if (quick === 'over' || quick === 'soon') return urgency(it, now) === quick;
-      if (quick === 'flag') return it.flags && it.publish !== 'Y';
+      if (fd === 'me' && it.dept !== myDept) return false;
+      if (fd === 'none' && it.dept) return false;
+      if (fd && fd !== 'me' && fd !== 'none' && it.dept !== fd) return false;
+      if (quick === 'new') return it.status === '접수';
+      if (quick === 'late' || quick === 'over' || quick === 'soon') return urgency(it, now) === quick;
+      if (quick === 'flag') return isFlag(it);
       return true;
     });
-    // 급한 순: 초과 → 임박 → 기한 빠른 순
-    var rank = { over: 0, soon: 1, '': 2 };
+    // 급한 순: 기한 초과 → 단계 지연 → 임박 → 기한 빠른 순
+    var rank = { over: 0, late: 1, soon: 2, '': 3 };
     list.sort(function (a, b) {
       var ra = rank[urgency(a, now)], rb = rank[urgency(b, now)];
       if (ra !== rb) return ra - rb;
@@ -109,9 +132,13 @@
 
   function itemHtml(it, now) {
     var u = urgency(it, now);
+    var late = stageLate(it, now);
     var due = GH.dueLabel(it, now);
     var o = data.options;
-    var srcName = srcLabel(it.src);
+    var rec = o.routing[it.category];
+    var stage = it.type === '건의'
+      ? ' · 이관 기한 ' + GH.fmtDate(it.transferDue) + (it.planDue ? ' · 처리 계획 기한 ' + GH.fmtDate(it.planDue) : '')
+      : '';
     return '<details class="adm ' + u + '" data-id="' + esc(it.id) + '">' +
       '<summary>' +
         '<div class="item-top">' +
@@ -119,36 +146,42 @@
           '<span class="badge type-' + esc(it.type) + '">' + esc(it.type) + '</span>' +
           '<span class="badge">' + esc(it.category) + '</span>' +
           '<span class="badge">' + esc(it.status) + '</span>' +
+          (late ? '<span class="badge soon">' + esc(late) + '</span>' : '') +
           (due.text ? '<span class="badge ' + due.tone + '">' + esc(due.text) + '</span>' : '') +
           (it.flags ? '<span class="badge flag">' + esc(it.flags) + '</span>' : '') +
           (it.publish === 'Y' ? '<span class="badge done">게시 중</span>' : '') +
         '</div>' +
         '<div class="preview">' + esc(it.content) + '</div>' +
-        '<div class="item-meta">' + GH.fmtDateTime(it.createdAt) + ' · 기한 ' + GH.fmtDateTime(it.dueAt) +
-          ' · 담당 ' + esc(it.assignee || '미배정') + ' · 경로 ' + esc(srcName) + '</div>' +
+        '<div class="item-meta">' + GH.fmtDateTime(it.createdAt) + ' · 답변 기한 ' + GH.fmtDateTime(it.dueAt) + stage +
+          ' · 부서 ' + esc(it.dept || '미이관') + (it.division ? ' · ' + esc(it.division) : '') +
+          ' · 경로 ' + esc(srcLabel(it.src)) + '</div>' +
       '</summary>' +
       '<div class="body">' +
         '<div class="original">' + esc(it.content) + '</div>' +
         '<p class="small">연락처: ' + (it.contact ? '<b>' + esc(it.contact) + '</b>' : '<span class="muted">없음</span>') +
           ' · 공개 동의: <b>' + (it.consent === 'Y' ? '동의' : '미동의') + '</b>' +
+          ' · 계열: ' + esc(it.division || '선택 안 함') +
           (it.updatedBy ? ' · 최종 수정 ' + esc(it.updatedBy) + ' ' + GH.fmtDateTime(it.updatedAt) : '') + '</p>' +
         '<form>' +
           '<div class="grid2">' +
             '<div class="field"><label>상태</label><select name="status">' + opts(o.statuses, it.status) + '</select></div>' +
-            '<div class="field"><label>담당</label><select name="assignee">' + opts(o.team, it.assignee, '미배정') + '</select></div>' +
+            '<div class="field"><label>이관 부서</label><select name="dept">' + opts(o.departments, it.dept, '미이관') + '</select>' +
+              (rec && !it.dept ? '<div class="rec">추천: ' + esc(rec) + ' (' + esc(it.category) + ')</div>' : '') + '</div>' +
             '<div class="field"><label>분류</label><select name="category">' + opts(o.categories, it.category) + '</select></div>' +
-            '<div class="field"><label>전달일</label><input type="date" name="forwardedAt" value="' + ymd(it.forwardedAt) + '"></div>' +
+            '<div class="field"><label>학교·외부 전달처</label><input type="text" name="forwardTo" maxlength="100" placeholder="학생처·생활관 등" value="' + esc(it.forwardTo) + '"></div>' +
+            '<div class="field"><label>이관일</label><input type="date" name="transferredAt" value="' + ymd(it.transferredAt) + '"></div>' +
+            '<div class="field"><label>처리계획 회신일</label><input type="date" name="planAt" value="' + ymd(it.planAt) + '"></div>' +
           '</div>' +
-          '<div class="field"><label>전달처</label><input type="text" name="forwardTo" maxlength="100" placeholder="조교·교수님·학생처·생활관 등" value="' + esc(it.forwardTo) + '"></div>' +
-          '<div class="field"><label>공개 요약 <span class="muted small">(보드에 표시 · 신원 추정 가능한 내용 제외)</span></label>' +
-            '<textarea name="summary" maxlength="300" placeholder="예: 원예관 2층 정수기 고장 수리 요청">' + esc(it.summary) + '</textarea></div>' +
-          '<div class="field"><label>회신 내용 <span class="muted small">(본인 조회·보드에 표시)</span></label>' +
+          '<div class="field"><label>공개 요약 <span class="muted small">(처리 현황에 표시 · 신원 추정 가능한 내용 제외)</span></label>' +
+            '<textarea name="summary" maxlength="300" placeholder="예: 도서관 앞 우산 대여 확대 요청">' + esc(it.summary) + '</textarea></div>' +
+          '<div class="field"><label>학생 답변 <span class="muted small">(본인 조회·처리 현황에 표시)</span></label>' +
             '<textarea name="reply" maxlength="2000">' + esc(it.reply) + '</textarea>' +
-            '<button type="button" class="linkish" data-tpl="progress">진행 상황 문구 넣기</button> · ' +
-            '<button type="button" class="linkish" data-tpl="reject">불가 사유 문구 넣기</button></div>' +
+            '<button type="button" class="linkish" data-tpl="progress">진행 상황 문구</button> · ' +
+            '<button type="button" class="linkish" data-tpl="school">학교 요청 문구</button> · ' +
+            '<button type="button" class="linkish" data-tpl="reject">반영 불가 사유 문구</button></div>' +
           '<div class="field"><label class="check"><input type="checkbox" name="publish"' + (it.publish === 'Y' ? ' checked' : '') +
-            (it.consent !== 'Y' ? ' disabled' : '') + '><span>처리 현황 보드에 게시' + (it.consent !== 'Y' ? ' (건의자 미동의 — 게시 불가)' : '') + '</span></label></div>' +
-          (it.contact ? '<div class="field"><label class="check"><input type="checkbox" name="clearContact"><span>연락처 지금 삭제(회신 완료 후 권장)</span></label></div>' : '') +
+            (it.consent !== 'Y' ? ' disabled' : '') + '><span>처리 현황에 게시' + (it.consent !== 'Y' ? ' (건의자 미동의 — 게시 불가)' : '') + '</span></label></div>' +
+          (it.contact ? '<div class="field"><label class="check"><input type="checkbox" name="clearContact"><span>연락처 지금 삭제(답변 전달 후 권장)</span></label></div>' : '') +
           '<div class="field"><label>비고 <span class="muted small">(내부용)</span></label><textarea name="note" maxlength="500">' + esc(it.note) + '</textarea></div>' +
           '<div class="save-row"><button class="btn" type="submit">저장</button><span class="save-msg" aria-live="polite"></span></div>' +
         '</form>' +
@@ -162,7 +195,8 @@
   }
 
   var TEMPLATES = {
-    progress: '○○(전달처)에 ○월 ○일 전달했습니다. ○월 ○일까지 답변을 받기로 했으며, 결과가 나오면 이곳에 다시 알려 드리겠습니다.',
+    progress: '○○부에서 검토 중입니다. ○월 ○일까지 처리 계획을 정해 이곳에 다시 알려 드리겠습니다.',
+    school: '회장단이 학교(○○팀)에 ○월 ○일 공식 요청했습니다. ○월 ○일까지 답변을 받기로 했으며, 결과가 나오면 이곳에 다시 알려 드리겠습니다.',
     reject: '검토 결과 이번에는 반영이 어렵습니다. 사유: ○○. 대신 ○○ 방법을 함께 찾아보겠습니다.'
   };
 
@@ -181,9 +215,10 @@
       var msg = form.querySelector('.save-msg');
       var fields = {
         status: el.status.value,
-        assignee: el.assignee.value,
+        dept: el.dept.value,
         category: el.category.value,
-        forwardedAt: el.forwardedAt.value,
+        transferredAt: el.transferredAt.value,
+        planAt: el.planAt.value,
         forwardTo: el.forwardTo.value,
         summary: el.summary.value,
         reply: el.reply.value,
@@ -197,10 +232,11 @@
         btn.disabled = false;
         if (!res.ok) { msg.textContent = res.error || '저장 실패'; msg.style.color = 'var(--over)'; return; }
         msg.textContent = '저장됨';
-        var st = fields.status;
-        $('flash').innerHTML = '<div class="notice ok">' + esc(id) + ' 저장됨 · 상태: ' + esc(st) +
-          (st === '회신 완료' && $('f-status').value === 'open' ? ' (미완료 목록에서 빠짐 — 상태 필터 \'전체\'에서 확인)' : '') + '</div>';
         load().then(function () {
+          var cur = data && data.items.filter(function (x) { return x.id === id; })[0];
+          var st = cur ? cur.status : fields.status;
+          $('flash').innerHTML = '<div class="notice ok">' + esc(id) + ' 저장됨 · 상태: ' + esc(st) +
+            (GH.isDone(st) && $('f-status').value === 'open' ? ' (미완료 목록에서 빠짐 — 상태 필터 \'전체\'에서 확인)' : '') + '</div>';
           var d = document.querySelector('details[data-id="' + id + '"]');
           if (d) d.open = true;
         });
@@ -209,9 +245,9 @@
   }
 
   // ── 시작 ──
-  $('f-status').onchange = $('f-cat').onchange = $('f-who').onchange = function () { quick = ''; render(); };
+  $('f-status').onchange = $('f-cat').onchange = $('f-dept').onchange = function () { quick = ''; render(); };
   $('refresh').onclick = load;
-  $('logout').onclick = function () { setKey(''); data = null; show('login'); };
+  $('logout').onclick = function () { setKey(''); data = null; quick = ''; $('flash').innerHTML = ''; show('login'); };
   $('login').onsubmit = function (e) {
     e.preventDefault();
     key = $('key').value.trim();

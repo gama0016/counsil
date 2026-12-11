@@ -1,9 +1,11 @@
 /**
- * 스마트원예계열 총과대단 '개화' 소통 사이트 — Apps Script 백엔드
+ * 연암대학교 총학생회 홈페이지 — Apps Script 백엔드
  *
- * - 저장소: 구글 시트 '사이트 대장' 탭(1건 1행)
- * - 공개 API: 접수(submit), 현황 보드(board), 접수번호 조회(lookup)
- * - 관리자 API: 로그인·목록·수정(관리자 키 필요)
+ * - 저장소: 구글 시트 '사이트 대장' 탭(건의·질문 1건 1행), '공지' 탭(홍보부가 직접 작성)
+ * - 공개 API: 접수(submit), 처리 현황(board), 접수번호 조회(lookup), 공지(notices)
+ * - 관리자 API: 로그인·목록·수정(직책별 관리자 키 필요)
+ * - 처리 기준: 총학생회 운영 시스템 총괄 매뉴얼·소통부 업무 매뉴얼
+ *     질문 48시간 안 답변 / 건의 접수 +3일 담당 부서 이관 → 이관 +7일 처리 계획 → 회신 +2일 학생 답변
  * - 개인정보: 이름·학번·IP·기기 정보 미수집(Apps Script는 IP를 전달받지 않음)
  *
  * 최초 1회: setup() 실행 → createAdminKeys() 실행 → 웹 앱 배포
@@ -15,11 +17,36 @@
 // ─────────────────────────────────────────────
 var CONFIG = {
   SHEET_NAME: '사이트 대장',
+  NOTICE_SHEET_NAME: '공지',
   TZ: 'Asia/Seoul',
-  TEAM: ['유인선', '정인서', '김도현', '이현호', '전민철'],
+
+  // 담당(이관) 부서 — 총괄 매뉴얼 1장 조직
+  DEPARTMENTS: ['회장단', '운영부', '기획부', '총무부', '홍보부', '소통부', '대외협력부', '복지부'],
+
+  // 관리자 키 발급 단위 = 직책(사람이 바뀌어도 직책 키만 재발급). dept = '내 부서' 필터 기준
+  ADMINS: [
+    { name: '회장',       dept: '회장단' },
+    { name: '부회장',     dept: '회장단' },
+    { name: '운영부장',   dept: '운영부' },
+    { name: '기획부장',   dept: '기획부' },
+    { name: '총무부장',   dept: '총무부' },
+    { name: '홍보부장',   dept: '홍보부' },
+    { name: '소통부장',   dept: '소통부' },
+    { name: '대외협력부장', dept: '대외협력부' },
+    { name: '복지부장',   dept: '복지부' }
+  ],
+
   TYPES: ['건의', '질문'],
-  CATEGORIES: ['학사', '시설', '기숙사', '행사', '학과비', '기타'],
-  STATUSES: ['접수', '배정', '전달', '회신 완료'],
+  // 분류 — 건의사항 대장 기준(복지/제휴/행사/시설/학사/기타)
+  CATEGORIES: ['복지', '제휴', '행사', '시설', '학사', '기타'],
+  // 분류별 기본 이관 부서(소통부 매뉴얼 4장). 운영진 화면에 '추천'으로만 표시
+  ROUTING: { '복지': '복지부', '제휴': '대외협력부', '행사': '기획부', '시설': '회장단', '학사': '회장단', '기타': '운영부' },
+  // 계열(선택 입력). 비워 두면 선택 안 함
+  DIVISIONS: ['스마트원예계열', '스마트축산계열', '동물보호계열', '동물보건과', '기타'],
+
+  STATUSES: ['접수', '이관', '처리 중', '답변 완료', '반영 불가'],
+  DONE: ['답변 완료', '반영 불가'],
+
   CONTENT_MIN: 5,
   CONTENT_MAX: 2000,
   CONTACT_MAX: 100,
@@ -31,39 +58,56 @@ var CONFIG = {
   DUP_WINDOW_S: 1800,           // 같은 내용 30분 내 재접수 차단
   LOOKUP_FAIL_LIMIT: 10,        // 접수번호별 조회 코드 10회 실패 시 10분 잠금
   LOOKUP_FAIL_WINDOW_S: 600,
-  CONTACT_RETENTION_DAYS: 14,   // 회신 완료 후 연락처 자동 삭제
-  SUGGESTION_DAYS: 7,           // 건의 회신 기한
-  QUESTION_HOURS: 24,           // 질문 답변 기한(응답 시간 시작 기준)
-  SERVICE_START_HOUR: 9,        // 응답 시간: 평일 9시~22시
-  SERVICE_END_HOUR: 22,
-  BOARD_LIMIT: 200
+  CONTACT_RETENTION_DAYS: 14,   // 답변 후 연락처 자동 삭제
+  QUESTION_HOURS: 48,           // 질문: 48시간 안 답변(소통부 매뉴얼 '48시간 원칙')
+  TRANSFER_DAYS: 3,             // 건의: 접수 +3일 안 담당 부서 이관
+  PLAN_DAYS: 7,                 // 건의: 이관 +7일 안 처리 계획 회신
+  ANSWER_DAYS: 2,               // 건의: 회신 +2일 안 학생 답변
+  SUGGESTION_DAYS: 12,          // 건의 답변 기한 = 3 + 7 + 2
+  BOARD_LIMIT: 200,
+  NOTICE_LIMIT: 50
 };
 
 // 시트 열 정의(순서 = 시트 열 순서). 읽기는 머리글 이름 기준이라 열 순서가 바뀌어도 동작.
 var COLUMNS = [
-  { key: 'id',          header: '접수번호',            text: true,  width: 90 },
-  { key: 'createdAt',   header: '접수일시',            date: true,  width: 130 },
-  { key: 'type',        header: '유형',                             width: 50 },
-  { key: 'category',    header: '분류',                             width: 60 },
-  { key: 'src',         header: '유입 경로',           text: true,  width: 80 },
-  { key: 'content',     header: '내용(원문·비공개)',   text: true,  width: 320 },
-  { key: 'contact',     header: '연락처(선택·비공개)', text: true,  width: 130 },
-  { key: 'consent',     header: '공개 동의',                        width: 70 },
-  { key: 'status',      header: '상태',                             width: 80 },
-  { key: 'assignee',    header: '담당',                             width: 70 },
-  { key: 'forwardTo',   header: '전달처',              text: true,  width: 100 },
-  { key: 'forwardedAt', header: '전달일',              date: true,  width: 90 },
-  { key: 'dueAt',       header: '회신 기한',           date: true,  width: 130 },
-  { key: 'summary',     header: '공개 요약',           text: true,  width: 240 },
-  { key: 'reply',       header: '회신 내용',           text: true,  width: 280 },
-  { key: 'repliedAt',   header: '회신일',              date: true,  width: 130 },
-  { key: 'publish',     header: '게시(Y/N)',                        width: 70 },
-  { key: 'flags',       header: '자동 검토 표시',      text: true,  width: 140 },
-  { key: 'note',        header: '비고(내부)',          text: true,  width: 160 },
-  { key: 'code',        header: '조회 코드',           text: true,  width: 80 },
-  { key: 'updatedBy',   header: '최종 수정자',                      width: 80 },
-  { key: 'updatedAt',   header: '최종 수정일시',       date: true,  width: 130 }
+  { key: 'id',            header: '접수번호',            text: true,  width: 90 },
+  { key: 'createdAt',     header: '접수일시',            date: true,  width: 130 },
+  { key: 'type',          header: '유형',                             width: 50 },
+  { key: 'category',      header: '분류',                             width: 60 },
+  { key: 'division',      header: '계열(선택)',                       width: 110 },
+  { key: 'src',           header: '유입 경로',           text: true,  width: 80 },
+  { key: 'content',       header: '내용(원문·비공개)',   text: true,  width: 320 },
+  { key: 'contact',       header: '연락처(선택·비공개)', text: true,  width: 130 },
+  { key: 'consent',       header: '공개 동의',                        width: 70 },
+  { key: 'status',        header: '상태',                             width: 80 },
+  { key: 'dept',          header: '이관 부서',                        width: 90 },
+  { key: 'transferredAt', header: '이관일',              day: true,   width: 90 },
+  { key: 'planAt',        header: '처리계획 회신일',     day: true,   width: 110 },
+  { key: 'forwardTo',     header: '학교·외부 전달처',    text: true,  width: 110 },
+  { key: 'dueAt',         header: '답변 기한',           date: true,  width: 130 },
+  { key: 'summary',       header: '공개 요약',           text: true,  width: 240 },
+  { key: 'reply',         header: '학생 답변',           text: true,  width: 280 },
+  { key: 'repliedAt',     header: '답변일',              date: true,  width: 130 },
+  { key: 'publish',       header: '게시(Y/N)',                        width: 70 },
+  { key: 'flags',         header: '자동 검토 표시',      text: true,  width: 140 },
+  { key: 'note',          header: '비고(내부)',          text: true,  width: 160 },
+  { key: 'code',          header: '조회 코드',           text: true,  width: 80 },
+  { key: 'updatedBy',     header: '최종 수정자',                      width: 90 },
+  { key: 'updatedAt',     header: '최종 수정일시',       date: true,  width: 130 }
 ];
+
+// 공지 탭(홍보부가 시트에서 직접 작성). 게시=Y + 게시일이 지난 글만 홈페이지에 표시
+var NOTICE_COLUMNS = [
+  { key: 'date',    header: '게시일',         day: true,  width: 100 },
+  { key: 'kind',    header: '구분',                       width: 80 },
+  { key: 'title',   header: '제목',           text: true, width: 260 },
+  { key: 'body',    header: '내용',           text: true, width: 420 },
+  { key: 'link',    header: '링크(선택)',     text: true, width: 200 },
+  { key: 'publish', header: '게시(Y/N)',                  width: 70 },
+  { key: 'pin',     header: '상단 고정(Y/N)',             width: 90 },
+  { key: 'author',  header: '작성 부서',                  width: 90 }
+];
+var NOTICE_KINDS = ['공지', '행사', '복지', '제휴', '결과 보고'];
 
 // ─────────────────────────────────────────────
 // 진입점
@@ -88,11 +132,12 @@ function handle_(action, p) {
     switch (action) {
       case 'ping':         return json_({ ok: true, now: iso_(new Date()) });
       case 'board':        return json_(apiBoard_());
+      case 'notices':      return json_(apiNotices_(p));
       case 'lookup':       return json_(apiLookup_(p));
       case 'submit':       return json_(apiSubmit_(p));
-      case 'admin_login':  return json_(withAdmin_(p, function (name) { return { ok: true, name: name }; }));
-      case 'admin_list':   return json_(withAdmin_(p, function (name) { return apiAdminList_(name); }));
-      case 'admin_update': return json_(withAdmin_(p, function (name) { return apiAdminUpdate_(name, p); }));
+      case 'admin_login':  return json_(withAdmin_(p, function (a) { return { ok: true, name: a.name, dept: a.dept }; }));
+      case 'admin_list':   return json_(withAdmin_(p, function (a) { return apiAdminList_(a); }));
+      case 'admin_update': return json_(withAdmin_(p, function (a) { return apiAdminUpdate_(a, p); }));
       default:             return json_({ ok: false, error: '알 수 없는 요청' });
     }
   } catch (err) {
@@ -118,6 +163,7 @@ function apiSubmit_(p) {
   // 2) 입력 검증
   var type = String(p.type || '');
   var category = String(p.category || '');
+  var division = String(p.division || '');
   var content = cleanText_(p.content, CONFIG.CONTENT_MAX + 1);
   var contact = cleanText_(p.contact, CONFIG.CONTACT_MAX + 1).replace(/\n/g, ' ');
   var consent = p.consent === true || p.consent === 'Y' ? 'Y' : 'N';
@@ -125,6 +171,7 @@ function apiSubmit_(p) {
 
   if (CONFIG.TYPES.indexOf(type) < 0) return { ok: false, error: '유형을 선택해 주세요.' };
   if (CONFIG.CATEGORIES.indexOf(category) < 0) return { ok: false, error: '분류를 선택해 주세요.' };
+  if (division && CONFIG.DIVISIONS.indexOf(division) < 0) return { ok: false, error: '계열 값을 다시 선택해 주세요.' };
   if (content.length < CONFIG.CONTENT_MIN) return { ok: false, error: '내용을 ' + CONFIG.CONTENT_MIN + '자 이상 적어 주세요.' };
   if (content.length > CONFIG.CONTENT_MAX) return { ok: false, error: '내용은 ' + CONFIG.CONTENT_MAX + '자 이하로 적어 주세요.' };
   if (contact.length > CONFIG.CONTACT_MAX) return { ok: false, error: '연락처는 ' + CONFIG.CONTACT_MAX + '자 이하로 적어 주세요.' };
@@ -151,6 +198,7 @@ function apiSubmit_(p) {
       createdAt: now,
       type: type,
       category: category,
+      division: division,
       src: src,
       content: content,
       contact: contact,
@@ -172,6 +220,8 @@ function apiSubmit_(p) {
   }
 }
 
+function isDone_(status) { return CONFIG.DONE.indexOf(status) >= 0; }
+
 function apiBoard_() {
   var rows = readRows_(getSheet_());
   var now = Date.now();
@@ -179,9 +229,8 @@ function apiBoard_() {
   var items = [];
 
   rows.forEach(function (r) {
-    var done = r.status === '회신 완료';
     var due = r.dueAt instanceof Date ? r.dueAt.getTime() : 0;
-    if (done) {
+    if (isDone_(r.status)) {
       stats.replied++;
       var repliedAt = r.repliedAt instanceof Date ? r.repliedAt.getTime() : 0;
       if (due && repliedAt && repliedAt <= due) stats.onTime++;
@@ -199,7 +248,7 @@ function apiBoard_() {
 function apiLookup_(p) {
   var id = String(p.id || '').trim();
   var code = String(p.code || '').trim().toUpperCase();
-  if (!/^\d{6}-\d{2,3}$/.test(id)) return { ok: false, error: '접수번호 형식: 261106-01' };
+  if (!/^\d{6}-\d{2,3}$/.test(id)) return { ok: false, error: '접수번호 형식: 270302-01' };
 
   var cache = CacheService.getScriptCache();
   var failKey = 'lookupfail:' + id;
@@ -213,7 +262,7 @@ function apiLookup_(p) {
   if (code) {
     if (fails >= CONFIG.LOOKUP_FAIL_LIMIT) return { ok: false, error: '조회 시도 초과. 10분 후 다시 시도해 주세요.' };
     if (code === String(r.code)) {
-      // 조회 코드 일치: 본인 확인 → 게시 여부와 관계없이 상태·회신 확인 가능(원문·연락처는 미반환)
+      // 조회 코드 일치: 본인 확인 → 게시 여부와 관계없이 상태·답변 확인 가능(원문·연락처는 미반환)
       var v = publicView_(r);
       v.owner = true;
       v.summary = isPublic_(r) ? v.summary : '';
@@ -238,56 +287,107 @@ function publicView_(r) {
     type: r.type,
     category: r.category,
     status: r.status,
+    dept: String(r.dept || ''),
     summary: String(r.summary || ''),
     reply: String(r.reply || ''),
     createdAt: iso_(r.createdAt),
     dueAt: iso_(r.dueAt),
-    forwardedAt: iso_(r.forwardedAt),
+    transferredAt: iso_(r.transferredAt),
     repliedAt: iso_(r.repliedAt)
   };
+}
+
+// 공지: 게시=Y, 제목 있음, 게시일이 오늘 이전(예약 게시 가능). 고정 글 먼저, 최신순
+function apiNotices_(p) {
+  var sheet = getNoticeSheet_();
+  var last = sheet.getLastRow();
+  if (last < 2) return { ok: true, items: [] };
+  var map = headerMap_(sheet, NOTICE_COLUMNS);
+  var values = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
+  var now = Date.now();
+  var items = [];
+  values.forEach(function (v, i) {
+    var r = rowToObj_(v, map);
+    var title = String(r.title || '').trim();
+    if (String(r.publish).toUpperCase() !== 'Y' || !title) return;
+    var date = r.date instanceof Date ? r.date : null;
+    if (date && date.getTime() > now) return;
+    var link = String(r.link || '').trim();
+    items.push({
+      id: 'n' + (i + 2),
+      date: iso_(date),
+      kind: NOTICE_KINDS.indexOf(String(r.kind)) >= 0 ? String(r.kind) : '공지',
+      title: title.slice(0, 120),
+      body: String(r.body || '').slice(0, 5000),
+      link: /^https:\/\/[^\s"'<>]+$/.test(link) ? link : '',
+      pin: String(r.pin).toUpperCase() === 'Y'
+    });
+  });
+  items.sort(function (a, b) {
+    if (a.pin !== b.pin) return a.pin ? -1 : 1;
+    return a.date < b.date ? 1 : -1;
+  });
+  var limit = Math.min(Number(p && p.limit) || CONFIG.NOTICE_LIMIT, CONFIG.NOTICE_LIMIT);
+  return { ok: true, items: items.slice(0, limit) };
 }
 
 // ─────────────────────────────────────────────
 // 관리자 API
 // ─────────────────────────────────────────────
-// 관리자 키: 32자 무작위(추측 불가) → 실패 횟수 잠금 미적용(잠금 시 외부인이 운영진 접속을 막을 수 있음)
+// 관리자 키: 직책별 32자 무작위(추측 불가) → 실패 횟수 잠금 미적용(잠금 시 외부인이 운영진 접속을 막을 수 있음)
 function withAdmin_(p, fn) {
-  var name = adminName_(String(p.key || ''));
-  if (!name) return { ok: false, error: '관리자 키 불일치', auth: false };
-  return fn(name);
+  var admin = adminOf_(String(p.key || ''));
+  if (!admin) return { ok: false, error: '관리자 키 불일치', auth: false };
+  return fn(admin);
 }
 
-function adminName_(key) {
-  if (!key || key.length < 16) return '';
+function adminOf_(key) {
+  if (!key || key.length < 16) return null;
   var raw = PropertiesService.getScriptProperties().getProperty('ADMIN_KEYS');
-  if (!raw) return '';
+  if (!raw) return null;
   var map;
-  try { map = JSON.parse(raw); } catch (e) { return ''; }
-  for (var name in map) if (map.hasOwnProperty(name) && map[name] === key) return name;
-  return '';
+  try { map = JSON.parse(raw); } catch (e) { return null; }
+  for (var name in map) {
+    if (map.hasOwnProperty(name) && map[name] === key) {
+      var def = CONFIG.ADMINS.filter(function (a) { return a.name === name; })[0];
+      return { name: name, dept: def ? def.dept : '' };
+    }
+  }
+  return null;
 }
 
-function apiAdminList_(name) {
+function apiAdminList_(admin) {
   var rows = readRows_(getSheet_());
   var items = rows.map(function (r) {
+    var created = r.createdAt instanceof Date ? r.createdAt.getTime() : 0;
+    var transferred = r.transferredAt instanceof Date ? r.transferredAt.getTime() : 0;
     return {
-      id: r.id, createdAt: iso_(r.createdAt), type: r.type, category: r.category, src: r.src,
+      id: r.id, createdAt: iso_(r.createdAt), type: r.type, category: r.category,
+      division: String(r.division || ''), src: r.src,
       content: String(r.content || ''), contact: String(r.contact || ''), consent: r.consent,
-      status: r.status, assignee: r.assignee, forwardTo: String(r.forwardTo || ''),
-      forwardedAt: iso_(r.forwardedAt), dueAt: iso_(r.dueAt), summary: String(r.summary || ''),
+      status: r.status, dept: String(r.dept || ''),
+      transferredAt: iso_(r.transferredAt), planAt: iso_(r.planAt),
+      forwardTo: String(r.forwardTo || ''),
+      dueAt: iso_(r.dueAt), summary: String(r.summary || ''),
       reply: String(r.reply || ''), repliedAt: iso_(r.repliedAt), publish: r.publish,
       flags: String(r.flags || ''), note: String(r.note || ''),
-      updatedBy: r.updatedBy, updatedAt: iso_(r.updatedAt)
+      updatedBy: r.updatedBy, updatedAt: iso_(r.updatedAt),
+      // 단계별 기한(계산값): 이관 = 접수 +3일, 처리 계획 회신 = 이관 +7일
+      transferDue: r.type === '건의' && created ? iso_(new Date(created + CONFIG.TRANSFER_DAYS * 86400000)) : '',
+      planDue: r.type === '건의' && transferred ? iso_(new Date(transferred + CONFIG.PLAN_DAYS * 86400000)) : ''
     };
   });
   items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
   return {
-    ok: true, name: name, items: items, now: iso_(new Date()),
-    options: { team: CONFIG.TEAM, statuses: CONFIG.STATUSES, categories: CONFIG.CATEGORIES, types: CONFIG.TYPES }
+    ok: true, name: admin.name, dept: admin.dept, items: items, now: iso_(new Date()),
+    options: {
+      departments: CONFIG.DEPARTMENTS, statuses: CONFIG.STATUSES, done: CONFIG.DONE,
+      categories: CONFIG.CATEGORIES, types: CONFIG.TYPES, routing: CONFIG.ROUTING
+    }
   };
 }
 
-function apiAdminUpdate_(name, p) {
+function apiAdminUpdate_(admin, p) {
   var id = String(p.id || '');
   var f = p.fields || {};
   var lock = LockService.getScriptLock();
@@ -300,36 +400,38 @@ function apiAdminUpdate_(name, p) {
 
     var cur = rowToObj_(sheet.getRange(rowIndex, 1, 1, sheet.getLastColumn()).getValues()[0], map);
     var next = {};
+    var today = startOfDay_(new Date());
 
     if (f.status !== undefined) {
       if (CONFIG.STATUSES.indexOf(f.status) < 0) return { ok: false, error: '상태 값 오류' };
       next.status = f.status;
     }
-    if (f.assignee !== undefined) {
-      if (f.assignee !== '' && CONFIG.TEAM.indexOf(f.assignee) < 0) return { ok: false, error: '담당 값 오류' };
-      next.assignee = f.assignee;
-      if (f.assignee && (next.status || cur.status) === '접수') next.status = '배정';
+    if (f.dept !== undefined) {
+      if (f.dept !== '' && CONFIG.DEPARTMENTS.indexOf(f.dept) < 0) return { ok: false, error: '이관 부서 값 오류' };
+      next.dept = f.dept;
+      // 접수 상태에서 부서 지정 = 이관
+      if (f.dept && (next.status || cur.status) === '접수') next.status = '이관';
     }
     if (f.category !== undefined) {
       if (CONFIG.CATEGORIES.indexOf(f.category) < 0) return { ok: false, error: '분류 값 오류' };
       next.category = f.category;
     }
-    if (f.forwardTo !== undefined) next.forwardTo = cleanText_(f.forwardTo, 100);
-    if (f.forwardedAt !== undefined) {
-      if (f.forwardedAt === '') next.forwardedAt = '';
-      else {
-        var d = parseYmd_(f.forwardedAt);
-        if (!d) return { ok: false, error: '전달일 형식 오류(YYYY-MM-DD)' };
-        next.forwardedAt = d;
-      }
+    var dates = { transferredAt: '이관일', planAt: '처리계획 회신일' };
+    for (var dk in dates) {
+      if (f[dk] === undefined) continue;
+      if (f[dk] === '') { next[dk] = ''; continue; }
+      var d = parseYmd_(f[dk]);
+      if (!d) return { ok: false, error: dates[dk] + ' 형식 오류(YYYY-MM-DD)' };
+      next[dk] = d;
     }
+    if (f.forwardTo !== undefined) next.forwardTo = cleanText_(f.forwardTo, 100);
     if (f.summary !== undefined) {
       next.summary = cleanText_(f.summary, CONFIG.SUMMARY_MAX + 1);
       if (next.summary.length > CONFIG.SUMMARY_MAX) return { ok: false, error: '요약은 ' + CONFIG.SUMMARY_MAX + '자 이하' };
     }
     if (f.reply !== undefined) {
       next.reply = cleanText_(f.reply, CONFIG.REPLY_MAX + 1);
-      if (next.reply.length > CONFIG.REPLY_MAX) return { ok: false, error: '회신은 ' + CONFIG.REPLY_MAX + '자 이하' };
+      if (next.reply.length > CONFIG.REPLY_MAX) return { ok: false, error: '답변은 ' + CONFIG.REPLY_MAX + '자 이하' };
     }
     if (f.note !== undefined) next.note = cleanText_(f.note, 500);
     if (f.publish !== undefined) next.publish = f.publish === 'Y' ? 'Y' : 'N';
@@ -340,20 +442,23 @@ function apiAdminUpdate_(name, p) {
     for (var k2 in next) merged[k2] = next[k2];
 
     // 규칙 검사
-    if (merged.status === '회신 완료' && !String(merged.reply || '').trim()) {
-      return { ok: false, error: '회신 완료 전 회신 내용 작성 필요' };
+    if ((merged.status === '이관' || merged.status === '처리 중') && !merged.dept) {
+      return { ok: false, error: '이관 부서 지정 필요' };
+    }
+    if (isDone_(merged.status) && !String(merged.reply || '').trim()) {
+      return { ok: false, error: merged.status === '반영 불가' ? '반영 불가도 사유를 학생 답변에 작성 필요' : '답변 완료 전 학생 답변 작성 필요' };
     }
     if (merged.publish === 'Y') {
       if (merged.consent !== 'Y') return { ok: false, error: '건의자가 공개에 동의하지 않은 건. 게시 불가' };
       if (!String(merged.summary || '').trim()) return { ok: false, error: '게시 전 공개 요약 작성 필요' };
     }
-    if (merged.status === '전달' && !merged.forwardedAt && next.forwardedAt === undefined) {
-      next.forwardedAt = startOfDay_(new Date());
-    }
-    if (merged.status === '회신 완료' && !(cur.repliedAt instanceof Date)) next.repliedAt = new Date();
-    if (merged.status !== '회신 완료' && cur.status === '회신 완료') next.repliedAt = '';
+    // 날짜 자동 기록(직접 입력한 값이 있으면 그 값 유지)
+    if (merged.dept && merged.status !== '접수' && !(merged.transferredAt instanceof Date)) next.transferredAt = today;
+    if (merged.status === '처리 중' && !(merged.planAt instanceof Date)) next.planAt = today;
+    if (isDone_(merged.status) && !(cur.repliedAt instanceof Date)) next.repliedAt = new Date();
+    if (!isDone_(merged.status) && isDone_(cur.status)) next.repliedAt = '';
 
-    next.updatedBy = name;
+    next.updatedBy = admin.name;
     next.updatedAt = new Date();
 
     for (var key in next) {
@@ -370,26 +475,35 @@ function apiAdminUpdate_(name, p) {
 // ─────────────────────────────────────────────
 // 시트 입출력
 // ─────────────────────────────────────────────
-function getSheet_() {
+function spreadsheet_() {
   var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
   var ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
   if (!ss) throw new Error('스프레드시트 미지정: 스크립트 속성 SHEET_ID 설정 필요');
-  var sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
+  return ss;
+}
+
+function sheetOf_(name, cols) {
+  var ss = spreadsheet_();
+  var sheet = ss.getSheetByName(name);
   if (!sheet) {
-    sheet = ss.insertSheet(CONFIG.SHEET_NAME);
-    sheet.getRange(1, 1, 1, COLUMNS.length).setValues([COLUMNS.map(function (c) { return c.header; })]);
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, cols.length).setValues([cols.map(function (c) { return c.header; })]);
     sheet.setFrozenRows(1);
   }
   return sheet;
 }
 
-function headerMap_(sheet) {
+function getSheet_() { return sheetOf_(CONFIG.SHEET_NAME, COLUMNS); }
+function getNoticeSheet_() { return sheetOf_(CONFIG.NOTICE_SHEET_NAME, NOTICE_COLUMNS); }
+
+function headerMap_(sheet, cols) {
+  cols = cols || COLUMNS;
   var lastCol = Math.max(sheet.getLastColumn(), 1);
   var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
   var byHeader = {};
   headers.forEach(function (h, i) { byHeader[String(h).trim()] = i + 1; });
   var map = {};
-  COLUMNS.forEach(function (c) { if (byHeader[c.header]) map[c.key] = byHeader[c.header]; });
+  cols.forEach(function (c) { if (byHeader[c.header]) map[c.key] = byHeader[c.header]; });
   return map;
 }
 
@@ -452,38 +566,10 @@ function nextId_(sheet, now) {
 // ─────────────────────────────────────────────
 // 계산·검증 도우미
 // ─────────────────────────────────────────────
-// 질문: 응답 시간(평일 9~22시) 시작 시점부터 24시간 / 건의: 접수일시 + 7일
+// 질문: 접수 +48시간 / 건의: 접수 +12일(이관 3일 + 처리 계획 7일 + 학생 답변 2일)
 function computeDue_(type, created) {
   if (type === '건의') return new Date(created.getTime() + CONFIG.SUGGESTION_DAYS * 86400000);
-  var start = nextServiceTime_(created);
-  return new Date(start.getTime() + CONFIG.QUESTION_HOURS * 3600000);
-}
-
-function nextServiceTime_(d) {
-  var t = new Date(d.getTime());
-  for (var i = 0; i < 8; i++) {
-    var k = seoul_(t);
-    var weekday = k.day >= 1 && k.day <= 5;
-    if (weekday && k.hour >= CONFIG.SERVICE_START_HOUR && k.hour < CONFIG.SERVICE_END_HOUR) return t;
-    if (weekday && k.hour < CONFIG.SERVICE_START_HOUR) return atHour_(t, CONFIG.SERVICE_START_HOUR);
-    t = atHour_(new Date(t.getTime() + 86400000), CONFIG.SERVICE_START_HOUR);
-    var nd = seoul_(t).day;
-    if (nd >= 1 && nd <= 5) return t;
-  }
-  return t;
-}
-
-// 서울 기준 요일(0=일 … 6=토)·시각. 서울은 서머타임 없음(UTC+9 고정)
-function seoul_(d) {
-  var s = new Date(d.getTime() + 9 * 3600000);
-  return { day: s.getUTCDay(), hour: s.getUTCHours() };
-}
-
-// 같은 날짜(서울 기준)의 지정 시각
-function atHour_(d, hour) {
-  var ymd = Utilities.formatDate(d, CONFIG.TZ, 'yyyy-MM-dd');
-  var hh = hour < 10 ? '0' + hour : String(hour);
-  return new Date(ymd + 'T' + hh + ':00:00+09:00');
+  return new Date(created.getTime() + CONFIG.QUESTION_HOURS * 3600000);
 }
 
 function startOfDay_(d) {
@@ -538,66 +624,99 @@ function randomCode_(len) {
 // ─────────────────────────────────────────────
 // 최초 설정·유지 관리(스크립트 편집기에서 직접 실행)
 // ─────────────────────────────────────────────
-/** 최초 1회 실행: 대장 탭 생성·서식, 연락처 자동 삭제 트리거 등록 */
+/** 최초 1회 실행: 대장·공지 탭 생성·서식, 연락처 자동 삭제 트리거 등록. 재실행해도 데이터 유지 */
 function setup() {
+  var dv = function (list) { return SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(false).build(); };
+
+  // ── 사이트 대장 ──
   var sheet = getSheet_();
-  var headers = COLUMNS.map(function (c) { return c.header; });
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers])
-    .setFontWeight('bold').setBackground('#1E3A2F').setFontColor('#FFFFFF');
-  sheet.setFrozenRows(1);
-  sheet.setFrozenColumns(1);
-
+  formatSheet_(sheet, COLUMNS);
   var maxRows = Math.max(sheet.getMaxRows(), 1000);
-  COLUMNS.forEach(function (c, i) {
-    var col = i + 1;
-    sheet.setColumnWidth(col, c.width || 100);
-    var rng = sheet.getRange(2, col, maxRows - 1, 1);
-    if (c.text) rng.setNumberFormat('@');
-    if (c.date) rng.setNumberFormat(c.key === 'forwardedAt' ? 'yyyy-mm-dd' : 'yyyy-mm-dd hh:mm');
-  });
-
   var colOf = {};
   COLUMNS.forEach(function (c, i) { colOf[c.key] = i + 1; });
-  var dv = function (list) { return SpreadsheetApp.newDataValidation().requireValueInList(list, true).setAllowInvalid(false).build(); };
-  sheet.getRange(2, colOf.type, maxRows - 1, 1).setDataValidation(dv(CONFIG.TYPES));
-  sheet.getRange(2, colOf.category, maxRows - 1, 1).setDataValidation(dv(CONFIG.CATEGORIES));
-  sheet.getRange(2, colOf.status, maxRows - 1, 1).setDataValidation(dv(CONFIG.STATUSES));
-  sheet.getRange(2, colOf.assignee, maxRows - 1, 1).setDataValidation(dv(CONFIG.TEAM));
-  sheet.getRange(2, colOf.publish, maxRows - 1, 1).setDataValidation(dv(['Y', 'N']));
-  sheet.getRange(2, colOf.consent, maxRows - 1, 1).setDataValidation(dv(['Y', 'N']));
-  sheet.getRange(2, colOf.content, maxRows - 1, 1).setWrap(true);
+  var colRange = function (key) { return sheet.getRange(2, colOf[key], maxRows - 1, 1); };
+  colRange('type').setDataValidation(dv(CONFIG.TYPES));
+  colRange('category').setDataValidation(dv(CONFIG.CATEGORIES));
+  colRange('division').setDataValidation(dv(CONFIG.DIVISIONS));
+  colRange('status').setDataValidation(dv(CONFIG.STATUSES));
+  colRange('dept').setDataValidation(dv(CONFIG.DEPARTMENTS));
+  colRange('publish').setDataValidation(dv(['Y', 'N']));
+  colRange('consent').setDataValidation(dv(['Y', 'N']));
+  colRange('content').setWrap(true);
 
-  // 기한 초과(빨강)·24시간 이내 임박(노랑) 강조
-  var A = function (key) { return columnLetter_(colOf[key]); };
-  var whole = sheet.getRange(2, 1, maxRows - 1, headers.length);
-  var overdue = '=AND($' + A('id') + '2<>"",$' + A('status') + '2<>"회신 완료",$' + A('dueAt') + '2<NOW())';
-  var soon = '=AND($' + A('id') + '2<>"",$' + A('status') + '2<>"회신 완료",$' + A('dueAt') + '2-NOW()<1)';
+  // 답변 기한 초과(빨강) · 이관 지연: 건의 접수 3일 경과 미이관(주황) · 기한 24시간 이내(노랑)
+  var A = function (key) { return '$' + columnLetter_(colOf[key]) + '2'; };
+  var open = A('status') + '<>"답변 완료",' + A('status') + '<>"반영 불가"';
+  var whole = sheet.getRange(2, 1, maxRows - 1, COLUMNS.length);
+  var overdue = '=AND(' + A('id') + '<>"",' + open + ',' + A('dueAt') + '<NOW())';
+  var lateTransfer = '=AND(' + A('id') + '<>"",' + A('type') + '="건의",' + A('status') + '="접수",' + A('createdAt') + '+' + CONFIG.TRANSFER_DAYS + '<NOW())';
+  var soon = '=AND(' + A('id') + '<>"",' + open + ',' + A('dueAt') + '-NOW()<1)';
   sheet.setConditionalFormatRules([
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(overdue).setBackground('#F8D7D3').setRanges([whole]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(lateTransfer).setBackground('#FBE0C8').setRanges([whole]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(soon).setBackground('#FCEFCF').setRanges([whole]).build()
   ]);
+
+  // ── 공지 ──
+  var notice = getNoticeSheet_();
+  formatSheet_(notice, NOTICE_COLUMNS);
+  var nMax = Math.max(notice.getMaxRows(), 500);
+  var nCol = {};
+  NOTICE_COLUMNS.forEach(function (c, i) { nCol[c.key] = i + 1; });
+  notice.getRange(2, nCol.kind, nMax - 1, 1).setDataValidation(dv(NOTICE_KINDS));
+  notice.getRange(2, nCol.publish, nMax - 1, 1).setDataValidation(dv(['Y', 'N']));
+  notice.getRange(2, nCol.pin, nMax - 1, 1).setDataValidation(dv(['Y', 'N']));
+  notice.getRange(2, nCol.author, nMax - 1, 1).setDataValidation(dv(CONFIG.DEPARTMENTS));
+  notice.getRange(2, nCol.body, nMax - 1, 1).setWrap(true);
+  if (notice.getLastRow() < 2) {
+    var ex = {};
+    ex[nCol.date] = startOfDay_(new Date()); ex[nCol.kind] = '공지';
+    ex[nCol.title] = '(예시) 총학생회 홈페이지를 열었습니다';
+    ex[nCol.body] = '이 줄은 작성 예시입니다. 게시(Y/N)를 Y로 바꾸면 홈페이지에 표시됩니다.';
+    ex[nCol.publish] = 'N'; ex[nCol.pin] = 'N'; ex[nCol.author] = '홍보부';
+    var line = [];
+    for (var i = 1; i <= NOTICE_COLUMNS.length; i++) line.push(ex[i] === undefined ? '' : ex[i]);
+    notice.getRange(2, 1, 1, line.length).setValues([line]);
+  }
 
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'purgeContacts') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('purgeContacts').timeBased().everyDays(1).atHour(4).create();
-  Logger.log('설정 완료: "' + CONFIG.SHEET_NAME + '" 탭, 연락처 자동 삭제 트리거(매일 4시)');
+  Logger.log('설정 완료: "' + CONFIG.SHEET_NAME + '"·"' + CONFIG.NOTICE_SHEET_NAME + '" 탭, 연락처 자동 삭제 트리거(매일 4시)');
 }
 
-/** 관리자 키 발급(5인). 실행 후 '실행 로그'의 키를 각자에게 개별 전달. 재실행 시 기존 키 전부 무효 */
+function formatSheet_(sheet, cols) {
+  var headers = cols.map(function (c) { return c.header; });
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers])
+    .setFontWeight('bold').setBackground('#A50034').setFontColor('#FFFFFF');
+  sheet.setFrozenRows(1);
+  sheet.setFrozenColumns(1);
+  var maxRows = Math.max(sheet.getMaxRows(), 500);
+  cols.forEach(function (c, i) {
+    sheet.setColumnWidth(i + 1, c.width || 100);
+    var rng = sheet.getRange(2, i + 1, maxRows - 1, 1);
+    if (c.text) rng.setNumberFormat('@');
+    if (c.date) rng.setNumberFormat('yyyy-mm-dd hh:mm');
+    if (c.day) rng.setNumberFormat('yyyy-mm-dd');
+  });
+}
+
+/** 관리자 키 발급(CONFIG.ADMINS 직책별). 실행 후 '실행 로그'의 키를 각자에게 개별 전달. 재실행 시 기존 키 전부 무효 */
 function createAdminKeys() {
   var map = {};
-  CONFIG.TEAM.forEach(function (name) {
-    map[name] = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 32);
+  CONFIG.ADMINS.forEach(function (a) {
+    map[a.name] = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 32);
   });
   PropertiesService.getScriptProperties().setProperty('ADMIN_KEYS', JSON.stringify(map));
   for (var name in map) Logger.log(name + ' : ' + map[name]);
-  Logger.log('키는 카톡 1:1 등 개별 전달. 단톡·드라이브·저장소에 저장 금지');
+  Logger.log('키는 1:1 메신저로 개별 전달. 단톡·드라이브·저장소에 저장 금지');
 }
 
-/** 한 사람 키만 재발급(분실·유출 시). 편집기에서 name 값 수정 후 실행 */
+/** 한 직책 키만 재발급(분실·유출·담당자 교체 시). 편집기에서 name 값 수정 후 실행 */
 function resetAdminKey() {
-  var name = '이현호'; // ← 재발급 대상
+  var name = '소통부장'; // ← 재발급 대상 직책(CONFIG.ADMINS의 name)
+  if (!CONFIG.ADMINS.some(function (a) { return a.name === name; })) throw new Error('CONFIG.ADMINS에 없는 직책: ' + name);
   var props = PropertiesService.getScriptProperties();
   var map = JSON.parse(props.getProperty('ADMIN_KEYS') || '{}');
   map[name] = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 32);
@@ -605,7 +724,7 @@ function resetAdminKey() {
   Logger.log(name + ' : ' + map[name]);
 }
 
-/** 매일 자동 실행: 회신 완료 후 14일 지난 건의 연락처 삭제 */
+/** 매일 자동 실행: 답변 후 14일 지난 건의 연락처 삭제 */
 function purgeContacts() {
   var sheet = getSheet_();
   var map = headerMap_(sheet);

@@ -13,22 +13,25 @@
   <link rel="stylesheet" href="assets/style.css">
   <style>
     .admin-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .admin-stats { grid-template-columns: repeat(4, 1fr); }
+    .admin-stats { grid-template-columns: repeat(3, 1fr); }
     .admin-stats .stat { cursor: pointer; border: 2px solid transparent; font: inherit; color: inherit; }
     .admin-stats .stat[aria-pressed="true"] { border-color: var(--blue); }
     .admin-stats .stat.over b { color: var(--over); }
-    .admin-stats .stat.soon b { color: var(--soon); }
+    .admin-stats .stat.soon b, .admin-stats .stat.late b { color: var(--soon); }
     .filters { flex-wrap: wrap; }
     .filters select { flex: 1 1 120px; }
     details.adm { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 10px; border-left: 6px solid transparent; }
     details.adm.over { border-left-color: var(--over); background: #FFF7F6; }
-    details.adm.soon { border-left-color: #E0A800; background: #FFFCF4; }
+    details.adm.soon, details.adm.late { border-left-color: #E0A800; background: #FFFCF4; }
+    .rec { font-size: .8rem; color: var(--blue-ink); margin-top: 4px; }
     details.adm summary { list-style: none; cursor: pointer; padding: 14px 16px; }
     details.adm summary::-webkit-details-marker { display: none; }
     details.adm .preview { font-size: .9rem; margin-top: 6px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
     details.adm .body { padding: 0 16px 16px; border-top: 1px solid var(--line); }
     .original { background: var(--bg); border-radius: 10px; padding: 12px; white-space: pre-wrap; margin: 12px 0; }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .grid2 > * { min-width: 0; }
+    .grid2 input[type="date"] { min-width: 0; max-width: 100%; }
     .grid2 .field, .body .field { margin-bottom: 12px; }
     .body textarea { min-height: 90px; }
     .badge.flag { background: var(--over-bg); color: var(--over); }
@@ -47,7 +50,7 @@
         <div class="field">
           <label for="key">관리자 키</label>
           <input id="key" type="password" autocomplete="current-password" required>
-          <p class="hint">개인별로 받은 키 입력. 키는 다른 사람과 공유 금지 · 이 탭을 닫으면 자동 로그아웃.</p>
+          <p class="hint">직책별로 받은 키 입력. 키는 다른 사람과 공유 금지 · 이 탭을 닫으면 자동 로그아웃.</p>
         </div>
         <div id="login-err"></div>
         <button class="btn block deep" type="submit">로그인</button>
@@ -71,17 +74,10 @@
         <select id="f-status" aria-label="상태">
           <option value="open">미완료 전체</option>
           <option value="">전체</option>
-          <option>접수</option><option>배정</option><option>전달</option><option>회신 완료</option>
+          <option>접수</option><option>이관</option><option>처리 중</option><option>답변 완료</option><option>반영 불가</option>
         </select>
-        <select id="f-cat" aria-label="분류">
-          <option value="">전체 분류</option>
-          <option>학사</option><option>시설</option><option>기숙사</option><option>행사</option><option>학과비</option><option>기타</option>
-        </select>
-        <select id="f-who" aria-label="담당">
-          <option value="">전체 담당</option>
-          <option value="me">내 담당</option>
-          <option value="none">미배정</option>
-        </select>
+        <select id="f-cat" aria-label="분류"></select>
+        <select id="f-dept" aria-label="이관 부서"></select>
       </div>
 
       <div id="alist"><div class="empty">불러오는 중…</div></div>

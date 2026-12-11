@@ -1,7 +1,7 @@
 {
-  "name": "gaehwa-site",
+  "name": "yonam-council-site",
   "private": true,
-  "description": "스마트원예계열 총과대단 '개화' 소통 사이트",
+  "description": "연암대학교 총학생회 홈페이지",
   "scripts": {
     "dev": "node tools/dev-server.js",
     "test": "node --test tools/*.test.js",

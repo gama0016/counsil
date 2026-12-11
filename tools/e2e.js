@@ -23,16 +23,22 @@ const { createServer } = require('./dev-server');
 
   try {
     // 1) QR 유입(?src=cafe) → 첫 화면
-    await page.goto(base + '?src=cafe');
+    await page.goto(base + '?src=cafeteria');
     await page.waitForSelector('.cta a');
+    await page.waitForSelector('#recent-notices .notice-list');
+    const homeNotices = await page.textContent('#recent-notices');
+    assert.ok(homeNotices.includes('홈페이지를 열었습니다'), '최근 공지 표시');
+    assert.ok(homeNotices.indexOf('홈페이지를 열었습니다') < homeNotices.indexOf('웰컴 주간'), '고정 공지 먼저');
+    assert.ok((await page.textContent('#site-header')).includes('연암대학교 총학생회'));
     await snap('1-home');
 
     // 2) 건의하기 → 작성 → 접수
     await page.click('.cta .primary');
     await page.waitForSelector('#f');
     assert.ok(await page.isChecked('#t-s'), '건의 미리 선택');
-    await page.click('label[for="c2"]');
-    await page.fill('#content', '원예관 2층 정수기에서 물이 안 나와요. 일주일째입니다.');
+    await page.click('label[for="c1"]'); // 복지
+    await page.selectOption('#division', '스마트원예계열');
+    await page.fill('#content', '도서관 앞 우산 대여 수량이 부족해요. 비 오는 날마다 다 빌려가고 없습니다.');
     await page.fill('#contact', 'kakao_test');
     await snap('2-submit');
     await page.waitForTimeout(3100); // 3초 미만 제출은 자동 제출로 차단
@@ -47,19 +53,21 @@ const { createServer } = require('./dev-server');
     const sheet = services._sheets['사이트 대장'];
     const headers = sheet.rows[0];
     const row = sheet.rows[1];
-    assert.strictEqual(row[headers.indexOf('유입 경로')], 'cafe');
+    assert.strictEqual(row[headers.indexOf('유입 경로')], 'cafeteria');
+    assert.strictEqual(row[headers.indexOf('계열(선택)')], '스마트원예계열');
+    assert.strictEqual(row[headers.indexOf('분류')], '복지');
     assert.ok(!headers.some((h) => /IP|이름|학번/.test(h)));
 
     // 3) 연속 접수 1분 제한
     await page.goto(base + 'submit.html?type=질문');
-    await page.click('label[for="c1"]');
-    await page.fill('#content', '중간고사 일정은 언제 나오나요?');
+    await page.click('label[for="c5"]');
+    await page.fill('#content', '수강 정정 기간은 언제인가요?');
     await page.waitForTimeout(3100);
     await page.click('#send');
     await page.waitForSelector('#err .notice');
     assert.match(await page.textContent('#err'), /1분 간격/);
 
-    // 4) 운영진 화면: 로그인 → 배정·요약·회신·게시
+    // 4) 운영진 화면: 로그인 → 이관(추천 부서 표시) → 요약·답변·게시
     await page.goto(base + 'admin.html');
     await page.fill('#key', 'wrong');
     await page.click('#login button');
@@ -67,27 +75,46 @@ const { createServer } = require('./dev-server');
     await page.fill('#key', 'local-admin-key-0000000000');
     await page.click('#login button');
     await page.waitForSelector('details.adm');
+    assert.ok((await page.textContent('#who')).includes('소통부장'));
     await page.click('details.adm summary');
-    await page.selectOption('details.adm select[name="assignee"]', '정인서');
-    await page.fill('details.adm input[name="forwardTo"]', '학생생활관');
-    await page.fill('details.adm textarea[name="summary"]', '원예관 2층 정수기 고장 수리 요청');
-    await page.fill('details.adm textarea[name="reply"]', '시설팀에 11.06 전달, 11.10 수리 예정입니다.');
-    await page.selectOption('details.adm select[name="status"]', '회신 완료');
-    await page.check('details.adm input[name="publish"]');
-    await snap('4-admin');
+    assert.ok((await page.textContent('details.adm .rec')).includes('복지부'), '분류별 추천 부서');
+    await page.selectOption('details.adm select[name="dept"]', '복지부');
     await page.click('details.adm button[type="submit"]');
     await page.waitForSelector('#flash .notice.ok');
+    assert.ok((await page.textContent('#flash')).includes('상태: 이관'));
+    assert.strictEqual(row[headers.indexOf('이관 부서')], '복지부');
+    assert.ok(row[headers.indexOf('이관일')] instanceof Date, '이관일 자동 기록');
+
+    // 복지부장으로 로그인 → 내 부서 필터 → 처리 결과 답변
+    await page.click('#logout');
+    await page.fill('#key', 'local-admin-key-1111111111');
+    await page.click('#login button');
+    await page.waitForSelector('details.adm');
+    await page.selectOption('#f-dept', 'me');
+    assert.strictEqual(await page.locator('details.adm').count(), 1, '내 부서 건만');
+    await page.click('details.adm summary');
+    await page.fill('details.adm textarea[name="summary"]', '도서관 앞 우산 대여 확대 요청');
+    await page.fill('details.adm textarea[name="reply"]', '우산 20개를 추가 구매해 3월 11일부터 대여합니다.');
+    await page.selectOption('details.adm select[name="status"]', '답변 완료');
+    await page.check('details.adm input[name="publish"]');
+    const adminOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(adminOverflow <= 0, 'admin.html 가로 넘침 ' + adminOverflow + 'px');
+    await snap('4-admin');
+    await page.click('details.adm button[type="submit"]');
+    await page.waitForFunction(() => (document.querySelector('#flash') || {}).textContent.includes('답변 완료'));
     assert.ok((await page.textContent('#flash')).includes(id + ' 저장됨'));
-    assert.strictEqual(row[headers.indexOf('담당')], '정인서');
-    assert.strictEqual(row[headers.indexOf('최종 수정자')], '이현호');
+    assert.strictEqual(row[headers.indexOf('최종 수정자')], '복지부장');
+    assert.ok(row[headers.indexOf('처리계획 회신일')] === '' || row[headers.indexOf('처리계획 회신일')] === undefined, '처리 중 미경유');
 
     // 5) 공개 보드에 요약·회신 표시, 원문 미표시
     await page.goto(base + 'board.html');
     await page.waitForSelector('#list .item');
     const text = await page.textContent('#list');
-    assert.ok(text.includes('원예관 2층 정수기 고장 수리 요청'));
-    assert.ok(text.includes('11.10 수리 예정'));
-    assert.ok(!text.includes('일주일째'), '원문 비공개');
+    assert.ok(text.includes('도서관 앞 우산 대여 확대 요청'));
+    assert.ok(text.includes('3월 11일부터 대여'));
+    assert.ok(text.includes('담당 복지부'));
+    assert.ok(!text.includes('비 오는 날마다'), '원문 비공개');
+    assert.ok(!text.includes('스마트원예계열'), '계열 비공개');
     assert.ok((await page.textContent('#mine')).includes(id), '이 기기 접수 목록');
     await snap('5-board');
 
@@ -96,10 +123,19 @@ const { createServer } = require('./dev-server');
     await page.fill('#l-code', code);
     await page.click('#lookup button[type="submit"]');
     await page.waitForSelector('#lookup-result .item');
-    assert.ok((await page.textContent('#lookup-result')).includes('회신 완료'));
+    assert.ok((await page.textContent('#lookup-result')).includes('답변 완료'));
 
-    // 7) 나머지 화면 오류 없이 열림 + 가로 스크롤 없음
-    for (const p of ['about.html', 'qr.html', 'index.html']) {
+    // 8) 나머지 화면 오류 없이 열림 + 가로 스크롤 없음
+    // 7) 공지 페이지: 고정 글 먼저, 해시로 해당 글 펼침, 위험 링크 없음
+    await page.goto(base + 'notices.html#n3');
+    await page.waitForSelector('#nlist details');
+    assert.strictEqual(await page.locator('#nlist details').first().locator('.notice-title').textContent(), '총학생회 홈페이지를 열었습니다');
+    assert.ok(await page.locator('#n3').evaluate((d) => d.open), '해시 글 펼침');
+    await page.selectOption('#n-kind', '제휴');
+    assert.strictEqual(await page.locator('#nlist details').count(), 1);
+    await snap('7-notices');
+
+    for (const p of ['about.html', 'qr.html', 'index.html', 'notices.html']) {
       await page.goto(base + p);
       await page.waitForLoadState('networkidle');
       if (p === 'qr.html') assert.ok(await page.locator('.poster svg').count() > 0, 'QR 생성');

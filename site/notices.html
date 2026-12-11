@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>공지사항</title>
+  <meta name="description" content="연암대학교 총학생회 공지·행사·복지·제휴 안내">
+  <meta name="theme-color" content="#A50034">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="wrap">
+    <h1>공지사항</h1>
+    <p class="muted small">총학생회 공지, 행사·복지·제휴 안내, 사업 결과 보고를 올립니다.</p>
+
+    <div class="filters">
+      <select id="n-kind" aria-label="구분">
+        <option value="">전체</option>
+        <option>공지</option><option>행사</option><option>복지</option><option>제휴</option><option>결과 보고</option>
+      </select>
+    </div>
+    <div id="nlist" aria-live="polite"><div class="empty">불러오는 중…</div></div>
+
+    <a class="btn block" href="submit.html">건의·질문 남기기</a>
+  </main>
+
+  <footer id="site-footer"></footer>
+
+  <script src="assets/config.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/notices.js"></script>
+  <script>GHNotices.initPage();</script>
+</body>
+</html>
