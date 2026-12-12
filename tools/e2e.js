@@ -36,6 +36,14 @@ const { createServer } = require('./dev-server');
     await page.click('.cta .primary');
     await page.waitForSelector('#f');
     assert.ok(await page.isChecked('#t-s'), '건의 미리 선택');
+    // 내용 칸 안내 문구는 유형에 따라 바뀜(건의: 불편 사항 / 질문: 궁금한 점)
+    const ph = () => page.getAttribute('#content', 'placeholder');
+    assert.match(await ph(), /불편했는지/);
+    await page.click('label[for="t-q"]');
+    assert.match(await ph(), /궁금한지/);
+    assert.doesNotMatch(await ph(), /불편/);
+    await page.click('label[for="t-s"]');
+    assert.match(await ph(), /불편했는지/);
     await page.click('#send'); // 분류 미선택 → 오류 + 분류 칸 흔들기
     await page.waitForSelector('#cats.shake');
     assert.match(await page.textContent('#err'), /분류를 선택/);

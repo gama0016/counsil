@@ -15,7 +15,17 @@
     return '<input type="radio" name="category" id="c' + (i + 1) + '" value="' + GH.esc(c.name) + '">' +
       '<label for="c' + (i + 1) + '">' + GH.esc(c.name) + '</label>';
   }).join('');
+  // 내용 칸 안내 문구: 고른 유형(건의/질문)에 맞게 바꿈
+  var HINTS = {
+    '건의': '언제, 어디서, 무엇이 불편했는지 적어 주시면 담당 부서에 더 정확하게 전달할 수 있습니다.',
+    '질문': '무엇이 궁금한지 적어 주세요. 관련 일정·장소·대상을 함께 적어 주시면 더 정확하게 답변할 수 있습니다.'
+  };
+  function setHint() {
+    var t = (f.querySelector('input[name="type"]:checked') || {}).value;
+    content.placeholder = HINTS[t] || '먼저 위에서 건의인지 질문인지 골라 주세요.';
+  }
   f.addEventListener('change', function (e) {
+    if (e.target.name === 'type') setHint();
     if (e.target.name !== 'category') return;
     var c = cats.filter(function (x) { return x.name === e.target.value; })[0];
     document.getElementById('cat-hint').textContent = c && c.hint ? c.name + ': ' + c.hint : '';
@@ -29,6 +39,7 @@
   var qType = new URLSearchParams(location.search).get('type');
   if (qType === '질문') document.getElementById('t-q').checked = true;
   else if (qType === '건의') document.getElementById('t-s').checked = true;
+  setHint();
 
   if (!GH.apiReady()) {
     document.getElementById('not-ready').innerHTML = GH.notReadyHtml();
