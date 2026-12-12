@@ -61,8 +61,10 @@ main.wrap { padding-top: 20px; padding-bottom: 40px; }
 .hidden { display: none !important; }
 
 /* ── 머리말 ── */
-.site-header { background: #fff; color: var(--ink); box-shadow: 0 1px 0 var(--line); position: sticky; top: 0; z-index: 10; transition: box-shadow .25s; }
+.site-header { background: #fff; color: var(--ink); box-shadow: 0 1px 0 var(--line); position: sticky; top: 0; z-index: 10; transition: box-shadow .25s, transform .3s cubic-bezier(.2, .7, .2, 1); }
 .site-header.scrolled { box-shadow: 0 1px 0 var(--line), 0 6px 20px rgba(58, 59, 61, .08); }
+/* 숨는 헤더: 내릴 때는 3색 진행 띠(4px)만 남기고 위로 숨김, 올리면 다시 내려옴 */
+.site-header.hide { transform: translateY(calc(-100% + 4px)); box-shadow: none; }
 /* 진행 표시: 3색 띠 위 흰 가림막이 읽은 만큼 오른쪽으로 걷힘 */
 .read-mask { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, .78); transform-origin: right center; transform: scaleX(1); will-change: transform; }
 /* 학교 심볼의 3요소(레드·그레이·블루)를 띠로 표현 */

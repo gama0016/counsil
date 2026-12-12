@@ -151,14 +151,23 @@
     }
   }
 
-  // 고정 헤더: 스크롤 시 그림자 강조 + 진행 표시
+  // 고정 헤더: 스크롤 시 그림자 강조 + 숨는 헤더(내리면 숨고 올리면 나타남) + 진행 표시
   function watchScroll(h) {
     var mask = h.querySelector('.read-mask');
     var ticking = false;
+    var lastY = Math.max(window.scrollY || 0, 0);
     function update() {
       ticking = false;
-      var y = window.scrollY || document.documentElement.scrollTop;
+      var y = Math.max(window.scrollY || document.documentElement.scrollTop || 0, 0);
+      var dy = y - lastY;
       h.classList.toggle('scrolled', y > 8);
+      // 머리말 높이 + 여유를 지난 뒤에만 숨김. 내릴 때 6px, 올릴 때 24px 이상 움직여야 반응
+      // (PC 머리말이 얇아질 때 브라우저가 스크롤을 12px 정도 보정하는 것을 '올림'으로 오인하지 않도록).
+      // 머리말 안에 키보드 포커스가 있으면 숨기지 않음.
+      if (y < h.offsetHeight + 40 || h.contains(document.activeElement)) { h.classList.remove('hide'); lastY = y; }
+      else if (dy > 6) { h.classList.add('hide'); lastY = y; }
+      else if (dy < -24) { h.classList.remove('hide'); lastY = y; }
+      else if (dy > 0 === h.classList.contains('hide')) lastY = y; // 같은 방향 계속 이동 시 기준점 갱신
       if (mask) {
         var max = document.documentElement.scrollHeight - window.innerHeight;
         var p = max > 0 ? Math.min(y / max, 1) : 1;
@@ -169,6 +178,7 @@
       if (!ticking) { ticking = true; requestAnimationFrame(update); }
     }, { passive: true });
     window.addEventListener('resize', update);
+    h.addEventListener('focusin', function () { h.classList.remove('hide'); });
     update();
   }
 
