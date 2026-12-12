@@ -35,6 +35,7 @@ test('접수: 입력 검증·자동 제출 차단·중복 차단', () => {
   assert.strictEqual(e.submit({ type: '' }).ok, false);
   assert.strictEqual(e.submit({ category: '없는분류' }).ok, false);
   assert.strictEqual(e.submit({ division: '없는계열' }).ok, false);
+  assert.strictEqual(e.submit({ division: '동물보건과' }).ok, false); // 계열 3개만 허용
   assert.strictEqual(e.submit({ content: '짧음' }).ok, false);
   assert.strictEqual(e.submit({ content: 'x'.repeat(2001) }).ok, false);
   assert.strictEqual(e.submit({ hp: 'bot' }).ok, false);
