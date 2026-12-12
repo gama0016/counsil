@@ -8,7 +8,7 @@
     if (status === '반영 불가') steps[steps.length - 1] = '반영 불가';
     var idx = steps.indexOf(status);
     return '<ol class="steps" aria-label="처리 단계: ' + esc(status) + '">' +
-      steps.map(function (s, i) { return '<li' + (i <= idx ? ' class="on"' : '') + '>' + s + '</li>'; }).join('') +
+      steps.map(function (s, i) { return '<li style="--i:' + i + '"' + (i <= idx ? ' class="on"' : '') + '>' + s + '</li>'; }).join('') +
       '</ol>';
   }
 
@@ -43,18 +43,20 @@
 
   function renderRecent(el, n) {
     if (!GH.apiReady()) { el.innerHTML = GH.notReadyHtml(); return; }
+    el.innerHTML = GH.skeleton('item', 2);
     loadBoard().then(function (res) {
       if (!res || !res.ok) { el.innerHTML = '<div class="notice error">현황을 불러오지 못했습니다.</div>'; return; }
       var s = res.stats;
       var statsHtml = '<div class="stats">' +
-        '<div class="stat"><b>' + s.total + '</b><span>전체 접수</span></div>' +
-        '<div class="stat"><b>' + s.replied + '</b><span>답변 완료</span></div>' +
-        '<div class="stat"><b>' + s.open + '</b><span>처리 중</span></div>' +
+        '<div class="stat"><b data-count="' + s.total + '">' + s.total + '</b><span>전체 접수</span></div>' +
+        '<div class="stat"><b data-count="' + s.replied + '">' + s.replied + '</b><span>답변 완료</span></div>' +
+        '<div class="stat"><b data-count="' + s.open + '">' + s.open + '</b><span>처리 중</span></div>' +
       '</div>';
       var list = res.items.slice(0, n);
       el.innerHTML = statsHtml + (list.length
         ? list.map(function (it) { return itemHtml(it, res.now); }).join('')
         : '<div class="card empty">아직 공개된 건이 없습니다.<br>첫 번째 목소리를 남겨 주세요.</div>');
+      GH.countUp(el);
     });
   }
 
@@ -101,12 +103,16 @@
       var id = idIn.value.trim();
       var code = codeIn.value.trim().toUpperCase();
       if (!id) return;
-      resultEl.innerHTML = '<div class="empty">조회 중…</div>';
+      var btn = form.querySelector('button[type="submit"]');
+      GH.btnLoading(btn, true, '조회 중…');
+      resultEl.innerHTML = GH.skeleton('item', 1);
       var req = code ? GH.apiPost('lookup', { id: id, code: code }) : GH.apiGet('lookup', { id: id });
       req.catch(function () { return { ok: false, error: '네트워크 오류' }; }).then(function (res) {
+        GH.btnLoading(btn, false);
         resultEl.innerHTML = res.ok
           ? itemHtml(res.item)
           : '<div class="notice error">' + esc(res.error || '조회 실패') + '</div>';
+        if (!res.ok) GH.shake(resultEl.firstChild);
         resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       });
     }
@@ -117,6 +123,7 @@
     renderMine();
 
     if (!GH.apiReady()) { listEl.innerHTML = GH.notReadyHtml(); return; }
+    listEl.innerHTML = GH.skeleton('item', 3);
 
     var q = new URLSearchParams(location.search);
     if (q.get('id')) {
@@ -130,11 +137,12 @@
       if (!res || !res.ok) { listEl.innerHTML = '<div class="notice error">현황을 불러오지 못했습니다. 새로고침해 주세요.</div>'; return; }
       data = res;
       var s = res.stats;
-      var rate = s.replied ? Math.round(s.onTime / s.replied * 100) + '%' : '–';
+      var rate = s.replied ? Math.round(s.onTime / s.replied * 100) : null;
       statsEl.innerHTML =
-        '<div class="stat"><b>' + s.total + '</b><span>전체 접수</span></div>' +
-        '<div class="stat"><b>' + s.replied + '</b><span>답변 완료</span></div>' +
-        '<div class="stat"><b>' + rate + '</b><span>기한 내 답변</span></div>';
+        '<div class="stat"><b data-count="' + s.total + '">' + s.total + '</b><span>전체 접수</span></div>' +
+        '<div class="stat"><b data-count="' + s.replied + '">' + s.replied + '</b><span>답변 완료</span></div>' +
+        '<div class="stat"><b' + (rate === null ? '>–' : ' data-count="' + rate + '" data-suffix="%">' + rate + '%') + '</b><span>기한 내 답변</span></div>';
+      GH.countUp(statsEl);
       renderList();
     });
   }

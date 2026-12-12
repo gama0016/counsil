@@ -37,9 +37,11 @@
 
   content.addEventListener('input', function () { count.textContent = content.value.length; });
 
-  function showError(msg) {
+  // 오류: 안내 문구 표시 + 해당 입력 칸 흔들기
+  function showError(msg, target) {
     err.innerHTML = '<div class="notice error">' + GH.esc(msg) + '</div>';
-    err.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    GH.shake(target || err.firstChild);
+    (target || err).scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   function lastSent() {
@@ -52,15 +54,14 @@
     var type = (f.querySelector('input[name="type"]:checked') || {}).value;
     var category = (f.querySelector('input[name="category"]:checked') || {}).value;
     var text = content.value.trim();
-    if (!type) return showError('건의인지 질문인지 선택해 주세요.');
-    if (!category) return showError('분류를 선택해 주세요.');
-    if (text.length < 5) return showError('내용을 5자 이상 적어 주세요.');
+    if (!type) return showError('건의인지 질문인지 선택해 주세요.', f.querySelector('.chips.big'));
+    if (!category) return showError('분류를 선택해 주세요.', document.getElementById('cats'));
+    if (text.length < 5) return showError('내용을 5자 이상 적어 주세요.', content);
 
     var wait = COOLDOWN_MS - (Date.now() - lastSent());
     if (wait > 0) return showError('연속 접수는 1분 간격으로 가능합니다. ' + Math.ceil(wait / 1000) + '초 후 다시 보내 주세요.');
 
-    send.disabled = true;
-    send.textContent = '보내는 중…';
+    GH.btnLoading(send, true, '보내는 중…');
     GH.apiPost('submit', {
       type: type,
       category: category,
@@ -74,8 +75,7 @@
     }).catch(function () {
       return { ok: false, error: '네트워크 오류. 인터넷 연결을 확인 후 다시 보내 주세요.' };
     }).then(function (res) {
-      send.disabled = false;
-      send.textContent = '익명으로 보내기';
+      GH.btnLoading(send, false);
       if (!res.ok) return showError(res.error || '접수 실패. 잠시 후 다시 시도해 주세요.');
       try { localStorage.setItem('gh_last', String(Date.now())); } catch (e2) { /* 무시 */ }
       GH.addMine({ id: res.id, code: res.code, type: res.type, at: new Date().toISOString() });
@@ -97,8 +97,8 @@
     copyBtn.onclick = function () {
       var t = S.ORG_NAME + ' 접수번호 ' + res.id + ' / 조회 코드 ' + res.code;
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
-        .then(function () { copyBtn.textContent = '복사됨'; })
-        .catch(function () { copyBtn.textContent = '복사 불가: 캡처해 주세요'; });
+        .then(function () { GH.toast('접수번호와 조회 코드를 복사했어요'); })
+        .catch(function () { GH.toast('복사할 수 없어요. 화면을 캡처해 주세요', 'error', 3500); });
     };
     window.scrollTo(0, 0);
     document.getElementById('done-h').focus();

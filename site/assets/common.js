@@ -152,12 +152,101 @@
     return '<div class="notice warn">시스템 연결 준비 중입니다. 잠시 후 다시 접속해 주세요.</div>';
   }
 
+  // ── 움직임(애니메이션) 도우미 ──
+  function reducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  // 스켈레톤(불러오는 동안 자리 표시 + 시머). kind: 'item'(처리 현황 카드) | 'list'(공지 목록) | 'notice'(공지 카드)
+  function skeleton(kind, n) {
+    var one = {
+      item: '<div class="skel-card"><div class="skel-row"><i class="skel w30"></i><i class="skel pill"></i><i class="skel pill"></i></div>' +
+            '<i class="skel w90"></i><i class="skel w60"></i><i class="skel bar"></i></div>',
+      notice: '<div class="skel-card"><div class="skel-row"><i class="skel pill"></i><i class="skel w20 end"></i></div><i class="skel w70"></i></div>',
+      list: '<div class="skel-line"><i class="skel pill"></i><i class="skel w60"></i><i class="skel w15 end"></i></div>'
+    }[kind];
+    var body = new Array((n || 3) + 1).join(one);
+    if (kind === 'list') body = '<div class="skel-list card">' + body + '</div>';
+    return '<div class="skeleton" aria-busy="true"><span class="sr-only">불러오는 중</span>' + body + '</div>';
+  }
+
+  // 숫자 롤링: [data-count] 요소를 0부터 목표값까지(접미사 유지, 예: 83%)
+  function countUp(root) {
+    var els = (root || document).querySelectorAll('[data-count]');
+    Array.prototype.forEach.call(els, function (el) {
+      var target = Number(el.getAttribute('data-count'));
+      var suffix = el.getAttribute('data-suffix') || '';
+      if (!isFinite(target) || reducedMotion() || target === 0) { el.textContent = target + suffix; return; }
+      var start = null, dur = 700;
+      function step(t) {
+        if (start === null) start = t;
+        var k = Math.min((t - start) / dur, 1);
+        var eased = 1 - Math.pow(1 - k, 3);
+        el.textContent = Math.round(target * eased) + suffix;
+        if (k < 1) requestAnimationFrame(step);
+      }
+      el.textContent = '0' + suffix;
+      requestAnimationFrame(step);
+    });
+  }
+
+  // 흔들기: 입력 오류 위치를 짧게 좌우로
+  function shake(el) {
+    if (!el) return;
+    el.classList.remove('shake');
+    void el.offsetWidth; // 다시 재생되도록 강제 리플로
+    el.classList.add('shake');
+  }
+
+  // 버튼 로딩: 회전 표시 + 문구 변경, 중복 클릭 방지
+  function btnLoading(btn, on, label) {
+    if (!btn) return;
+    if (on) {
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+      btn.disabled = true;
+      btn.classList.add('loading');
+      btn.setAttribute('aria-busy', 'true');
+      if (label) btn.textContent = label;
+    } else {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      btn.removeAttribute('aria-busy');
+      if (btn.dataset.label) { btn.textContent = btn.dataset.label; delete btn.dataset.label; }
+    }
+  }
+
+  // 토스트: 화면 아래에 잠깐 표시. tone: 'ok' | 'error'
+  function toast(msg, tone, ms) {
+    var root = document.getElementById('toast-root');
+    if (!root) {
+      root = document.createElement('div');
+      root.id = 'toast-root';
+      root.setAttribute('role', 'status');
+      root.setAttribute('aria-live', 'polite');
+      document.body.appendChild(root);
+    }
+    var t = document.createElement('div');
+    t.className = 'toast ' + (tone || 'ok');
+    t.innerHTML = '<span class="toast-icon" aria-hidden="true"></span><span>' + esc(msg) + '</span>';
+    root.appendChild(t);
+    setTimeout(function () {
+      t.classList.add('out');
+      setTimeout(function () { t.remove(); }, 300);
+    }, ms || 2600);
+  }
+
+  // 새 글 표시(닷): 게시일이 3일 이내
+  function isNew(iso) {
+    return !!iso && (Date.now() - new Date(iso).getTime()) < 3 * DAY;
+  }
+
   window.GH = {
     SRC: SRC, apiReady: apiReady, apiGet: apiGet, apiPost: apiPost,
     fmtDate: fmtDate, fmtDateTime: fmtDateTime, dueLabel: dueLabel, esc: esc,
     myList: myList, addMine: addMine, removeMine: removeMine,
     notReadyHtml: notReadyHtml, orgLabel: orgLabel, isDone: isDone, DONE: DONE,
-    STEPS: ['접수', '이관', '처리 중', '답변 완료']
+    STEPS: ['접수', '이관', '처리 중', '답변 완료'],
+    skeleton: skeleton, countUp: countUp, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderChrome);

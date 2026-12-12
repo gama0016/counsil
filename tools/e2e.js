@@ -36,6 +36,9 @@ const { createServer } = require('./dev-server');
     await page.click('.cta .primary');
     await page.waitForSelector('#f');
     assert.ok(await page.isChecked('#t-s'), '건의 미리 선택');
+    await page.click('#send'); // 분류 미선택 → 오류 + 분류 칸 흔들기
+    await page.waitForSelector('#cats.shake');
+    assert.match(await page.textContent('#err'), /분류를 선택/);
     await page.click('label[for="c1"]'); // 복지
     await page.selectOption('#division', '스마트원예계열');
     await page.fill('#content', '도서관 앞 우산 대여 수량이 부족해요. 비 오는 날마다 다 빌려가고 없습니다.');
@@ -46,6 +49,7 @@ const { createServer } = require('./dev-server');
     await page.waitForSelector('#done-view:not(.hidden)');
     const id = await page.textContent('#r-id');
     const code = await page.textContent('#r-code');
+    assert.ok(await page.isVisible('.check-draw'), '체크 그리기 표시');
     assert.match(id, /^\d{6}-01$/);
     await snap('3-done');
 
@@ -80,8 +84,7 @@ const { createServer } = require('./dev-server');
     assert.ok((await page.textContent('details.adm .rec')).includes('복지부'), '분류별 추천 부서');
     await page.selectOption('details.adm select[name="dept"]', '복지부');
     await page.click('details.adm button[type="submit"]');
-    await page.waitForSelector('#flash .notice.ok');
-    assert.ok((await page.textContent('#flash')).includes('상태: 이관'));
+    await page.waitForFunction(() => /상태: 이관/.test((document.querySelector('#toast-root') || {}).textContent || ''));
     assert.strictEqual(row[headers.indexOf('이관 부서')], '복지부');
     assert.ok(row[headers.indexOf('이관일')] instanceof Date, '이관일 자동 기록');
 
@@ -101,8 +104,8 @@ const { createServer } = require('./dev-server');
     assert.ok(adminOverflow <= 0, 'admin.html 가로 넘침 ' + adminOverflow + 'px');
     await snap('4-admin');
     await page.click('details.adm button[type="submit"]');
-    await page.waitForFunction(() => (document.querySelector('#flash') || {}).textContent.includes('답변 완료'));
-    assert.ok((await page.textContent('#flash')).includes(id + ' 저장됨'));
+    await page.waitForFunction(() => /상태: 답변 완료/.test((document.querySelector('#toast-root') || {}).textContent || ''));
+    assert.ok((await page.textContent('#toast-root')).includes(id + ' 저장했어요'));
     assert.strictEqual(row[headers.indexOf('최종 수정자')], '복지부장');
     assert.ok(row[headers.indexOf('처리계획 회신일')] === '' || row[headers.indexOf('처리계획 회신일')] === undefined, '처리 중 미경유');
 
@@ -116,6 +119,9 @@ const { createServer } = require('./dev-server');
     assert.ok(!text.includes('비 오는 날마다'), '원문 비공개');
     assert.ok(!text.includes('스마트원예계열'), '계열 비공개');
     assert.ok((await page.textContent('#mine')).includes(id), '이 기기 접수 목록');
+    await page.waitForTimeout(900); // 숫자 롤링 완료
+    assert.strictEqual((await page.textContent('#stats .stat b')).trim(), '1', '숫자 롤링 최종값');
+    assert.strictEqual(await page.locator('#list .steps li.on').count(), 4, '단계 표시 4단계');
     await snap('5-board');
 
     // 6) 접수번호 + 조회 코드로 조회

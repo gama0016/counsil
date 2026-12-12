@@ -47,7 +47,7 @@
   }
 
   function load() {
-    $('alist').innerHTML = '<div class="empty">불러오는 중…</div>';
+    if (!data) $('alist').innerHTML = GH.skeleton('item', 3);
     return call('admin_list').then(function (res) {
       if (!res.ok) {
         if (res.auth !== false) $('alist').innerHTML = '<div class="notice error">' + esc(res.error) + '</div>';
@@ -227,16 +227,19 @@
       if (!el.publish.disabled) fields.publish = el.publish.checked ? 'Y' : 'N';
       if (el.clearContact && el.clearContact.checked) fields.clearContact = true;
       var btn = form.querySelector('button[type="submit"]');
-      btn.disabled = true; msg.textContent = '저장 중…'; msg.style.color = '';
+      GH.btnLoading(btn, true, '저장 중…'); msg.textContent = ''; msg.style.color = '';
       call('admin_update', { id: id, fields: fields }).then(function (res) {
-        btn.disabled = false;
-        if (!res.ok) { msg.textContent = res.error || '저장 실패'; msg.style.color = 'var(--over)'; return; }
-        msg.textContent = '저장됨';
+        GH.btnLoading(btn, false);
+        if (!res.ok) {
+          msg.textContent = res.error || '저장 실패'; msg.style.color = 'var(--over)';
+          GH.shake(msg);
+          return;
+        }
         load().then(function () {
           var cur = data && data.items.filter(function (x) { return x.id === id; })[0];
           var st = cur ? cur.status : fields.status;
-          $('flash').innerHTML = '<div class="notice ok">' + esc(id) + ' 저장됨 · 상태: ' + esc(st) +
-            (GH.isDone(st) && $('f-status').value === 'open' ? ' (미완료 목록에서 빠짐 — 상태 필터 \'전체\'에서 확인)' : '') + '</div>';
+          var hidden = GH.isDone(st) && $('f-status').value === 'open';
+          GH.toast(id + ' 저장했어요 · 상태: ' + st + (hidden ? ' (미완료 목록에서 빠짐)' : ''), 'ok', hidden ? 4000 : 2600);
           var d = document.querySelector('details[data-id="' + id + '"]');
           if (d) d.open = true;
         });
@@ -247,13 +250,20 @@
   // ── 시작 ──
   $('f-status').onchange = $('f-cat').onchange = $('f-dept').onchange = function () { quick = ''; render(); };
   $('refresh').onclick = load;
-  $('logout').onclick = function () { setKey(''); data = null; quick = ''; $('flash').innerHTML = ''; show('login'); };
+  $('logout').onclick = function () { setKey(''); data = null; quick = ''; show('login'); };
   $('login').onsubmit = function (e) {
     e.preventDefault();
     key = $('key').value.trim();
     $('login-err').innerHTML = '';
+    var btn = $('login').querySelector('button');
+    GH.btnLoading(btn, true, '확인 중…');
     call('admin_login').then(function (res) {
-      if (!res.ok) { $('login-err').innerHTML = '<div class="notice error">' + esc(res.error) + '</div>'; show('login'); return; }
+      GH.btnLoading(btn, false);
+      if (!res.ok) {
+        $('login-err').innerHTML = '<div class="notice error">' + esc(res.error) + '</div>';
+        show('login'); GH.shake($('key'));
+        return;
+      }
       setKey(key); $('key').value = '';
       show('main'); load();
     });

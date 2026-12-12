@@ -11,12 +11,16 @@
           '<span class="badge kind-' + esc(n.kind) + '">' + esc(n.kind) + '</span>' +
           '<span class="notice-date">' + GH.fmtDate(n.date) + '</span>' +
         '</span>' +
-        '<span class="notice-title">' + esc(n.title) + '</span>' +
+        '<span class="notice-title">' + esc(n.title) + newDot(n) + '</span>' +
       '</summary>' +
       '<div class="notice-body">' + esc(n.body) +
         (n.link ? '<p><a class="btn small ghost" href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">관련 링크 열기</a></p>' : '') +
       '</div>' +
     '</details>';
+  }
+
+  function newDot(n) {
+    return GH.isNew(n.date) ? '<span class="new-dot" aria-hidden="true"></span><span class="sr-only">새 글</span>' : '';
   }
 
   function load(limit) {
@@ -27,6 +31,7 @@
   // 홈: 최근 n개(제목만, 누르면 공지 페이지 해당 글로 이동)
   function renderRecent(el, n) {
     if (!GH.apiReady()) { el.innerHTML = GH.notReadyHtml(); return; }
+    el.innerHTML = GH.skeleton('list', n);
     load(n).then(function (res) {
       if (!res || !res.ok) { el.innerHTML = '<div class="notice error">공지를 불러오지 못했습니다.</div>'; return; }
       el.innerHTML = res.items.length
@@ -34,7 +39,7 @@
             return '<li><a href="notices.html#' + esc(x.id) + '">' +
               (x.pin ? '<span class="badge pin">고정</span>' : '') +
               '<span class="badge kind-' + esc(x.kind) + '">' + esc(x.kind) + '</span>' +
-              '<span class="t">' + esc(x.title) + '</span>' +
+              '<span class="t">' + esc(x.title) + '</span>' + newDot(x) +
               '<span class="d">' + GH.fmtDate(x.date) + '</span></a></li>';
           }).join('') + '</ul>'
         : '<div class="card empty">등록된 공지가 없습니다.</div>';
@@ -59,6 +64,7 @@
     }
     filterEl.addEventListener('change', render);
     if (!GH.apiReady()) { listEl.innerHTML = GH.notReadyHtml(); return; }
+    listEl.innerHTML = GH.skeleton('notice', 4);
     load().then(function (res) {
       if (!res || !res.ok) { listEl.innerHTML = '<div class="notice error">공지를 불러오지 못했습니다. 새로고침해 주세요.</div>'; return; }
       data = res.items;
