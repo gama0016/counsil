@@ -480,7 +480,7 @@ ul.rules li { margin-bottom: 6px; }
   .bento .b-lookup { grid-column: span 5; }
   .bento .b-notices, .bento .b-lookup { display: flex; flex-direction: column; }
   .bento .b-notices > #recent-notices { flex: 1; display: flex; flex-direction: column; }
-  .bento .b-notices > #recent-notices > * { flex: 1; margin-bottom: 0; }
+  .bento .b-notices > #recent-notices > .card { flex: 1; margin-bottom: 0; }
   .bento .b-lookup > form { flex: 1; margin-bottom: 0; }
   .bento .quick { margin-top: 32px; }
   .b-recent .stats { display: none; } /* 첫 화면 카드에 같은 숫자 표시 */
