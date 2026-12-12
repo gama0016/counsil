@@ -104,7 +104,7 @@
     { href: 'notices.html', label: '공지' },
     { href: 'submit.html', label: '건의·질문' },
     { href: 'board.html', label: '처리 현황' },
-    { href: 'about.html', label: '총학생회 소개' }
+    { href: 'about.html', label: '<span class="nav-long">총학생회 </span>소개', title: '총학생회 소개' }
   ];
 
   function orgLabel() { return S.ORG_NAME + (S.TERM_NAME ? ' · ' + S.TERM_NAME : ''); }
@@ -123,7 +123,9 @@
           '<nav class="nav" aria-label="주 메뉴">' +
             NAV.map(function (n) {
               var on = n.href === page || (page === '' && n.href === 'index.html');
-              return '<a href="' + n.href + '"' + (on ? ' aria-current="page"' : '') + '>' + n.label + '</a>';
+              // label은 코드에 고정된 값(사용자 입력 아님). 좁은 화면에서는 .nav-long을 숨겨 짧게 표시
+              return '<a href="' + n.href + '"' + (on ? ' aria-current="page"' : '') +
+                (n.title ? ' aria-label="' + n.title + '"' : '') + '>' + n.label + '</a>';
             }).join('') +
           '</nav>' +
         '</div>' +
@@ -305,7 +307,17 @@
     el.id = 'promo';
     el.className = 'promo';
     el.setAttribute('aria-label', '알림 배너');
+    var ctaHref = b.link && /^(https:\/\/|[a-z0-9_-]+\.html)/i.test(b.link) ? esc(b.link) : '';
     el.innerHTML =
+      // 좁은 화면: 아래쪽 한 줄 띠(본문·버튼을 가리지 않도록)
+      '<div class="promo-mini">' +
+        '<img src="assets/logo-128.png" alt="" width="36" height="36">' +
+        (ctaHref ? '<a class="promo-mini-t" href="' + ctaHref + '">' : '<span class="promo-mini-t">') +
+          '<b>' + esc(b.title) + '</b><small>' + esc(b.linkText || '자세히 보기') + ' ›</small>' +
+        (ctaHref ? '</a>' : '</span>') +
+        '<button type="button" class="promo-mini-day" data-act="day">24시간<br>보지 않기</button>' +
+        '<button type="button" class="promo-mini-x" data-act="close" aria-label="닫기">✕</button>' +
+      '</div>' +
       '<div class="promo-top">' +
         '<img src="assets/logo-128.png" alt="" width="56" height="56">' +
         (b.eyebrow ? '<span class="promo-eyebrow">' + esc(b.eyebrow) + '</span>' : '') +
@@ -313,8 +325,7 @@
       '</div>' +
       '<div class="promo-body">' +
         (b.text ? '<p>' + esc(b.text) + '</p>' : '') +
-        (b.link && /^(https:\/\/|[a-z0-9_-]+\.html)/i.test(b.link)
-          ? '<a class="btn primary promo-cta" href="' + esc(b.link) + '">' + esc(b.linkText || '자세히 보기') + '</a>' : '') +
+        (ctaHref ? '<a class="btn primary promo-cta" href="' + ctaHref + '">' + esc(b.linkText || '자세히 보기') + '</a>' : '') +
       '</div>' +
       '<div class="promo-foot">' +
         '<button type="button" data-act="day">24시간 보지 않기</button>' +
@@ -329,6 +340,7 @@
         } catch (e) { /* 저장 실패 시 이번만 닫힘 */ }
       }
       el.classList.add('out');
+      document.body.classList.remove('has-promo');
       document.removeEventListener('keydown', onKey);
       setTimeout(function () { el.remove(); }, 260);
     }
@@ -339,6 +351,18 @@
     });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(el);
+    document.body.classList.add('has-promo');
+  }
+
+  // 이 기기에서 접수한 건: 누르면 처리 현황에서 바로 조회(조회 코드는 주소에서 즉시 지움)
+  function mineLinks(el) {
+    if (!el) return;
+    var mine = myList();
+    if (!mine.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<span class="small muted">이 기기에서 접수한 건</span>' + mine.map(function (m) {
+      return '<a href="board.html?id=' + encodeURIComponent(m.id) + '&amp;code=' + encodeURIComponent(m.code || '') + '">' + esc(m.id) +
+        (m.type ? ' <small>' + esc(m.type) + '</small>' : '') + '</a>';
+    }).join('');
   }
 
   window.GH = {
@@ -347,7 +371,7 @@
     myList: myList, addMine: addMine, removeMine: removeMine,
     notReadyHtml: notReadyHtml, orgLabel: orgLabel, isDone: isDone, DONE: DONE,
     STEPS: ['접수', '이관', '처리 중', '답변 완료'],
-    skeleton: skeleton, countUp: countUp, reveal: reveal, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew, banner: banner
+    skeleton: skeleton, countUp: countUp, reveal: reveal, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew, banner: banner, mineLinks: mineLinks
   };
 
   function start() { renderChrome(); reveal(); }

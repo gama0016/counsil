@@ -35,7 +35,7 @@ const { createServer } = require('./dev-server');
     // 팝업 배너: 표시 → '24시간 보지 않기' → 새로고침해도 안 보임
     await page.waitForSelector('#promo');
     assert.ok((await page.textContent('#promo')).includes('억전 소통사이트 개설'));
-    await page.click('#promo [data-act="day"]');
+    await page.click('#promo [data-act="day"]:visible');
     await page.waitForSelector('#promo', { state: 'detached' });
     await page.reload();
     await page.waitForSelector('.cta a');

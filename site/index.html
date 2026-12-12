@@ -76,6 +76,7 @@
           <input id="q-code" name="code" type="text" placeholder="BCDFG" autocomplete="off" autocapitalize="characters">
         </div>
         <button class="btn deep" type="submit">처리 상태 보기</button>
+        <div id="home-mine" class="mine"></div>
       </form>
     </section>
 
@@ -119,6 +120,7 @@
     GHNotices.renderRecent(document.getElementById('recent-notices'), 3);
     GHBoard.renderRecent(document.getElementById('recent'), 3);
     GHBoard.renderHeroStats(document.getElementById('hero-stats'));
+    GH.mineLinks(document.getElementById('home-mine'));
     GH.banner();
   </script>
 </body>

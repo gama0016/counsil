@@ -1,6 +1,7 @@
 /* 처리 현황 보드·접수번호 조회 */
 (function () {
   var esc = GH.esc;
+  var S = window.SITE || {};
 
   // 반영 불가 = 마지막 단계(답변)까지 진행, 이름만 '반영 불가'로 표시
   function stepsHtml(status) {
@@ -53,6 +54,15 @@
   }
 
   // 홈 첫 화면 오른쪽(넓은 화면) 처리 현황 카드
+  // 접수가 적을 때(통계가 의미 없을 때) 숫자 대신 보여 줄 약속
+  function promiseHtml() {
+    return '<ul class="hc-promise">' +
+      '<li><b>48시간</b><span>질문 답변</span></li>' +
+      '<li><b>12일</b><span>건의 답변</span></li>' +
+      '<li><b>익명</b><span>이름·학번 없이</span></li>' +
+    '</ul>';
+  }
+
   function renderHeroStats(el) {
     if (!el) return;
     if (!GH.apiReady()) {
@@ -63,6 +73,12 @@
     loadBoard().then(function (res) {
       if (!res || !res.ok) { el.innerHTML = '<div class="hc-ready">현황을 불러오지 못했습니다.</div>'; return; }
       var s = res.stats;
+      if (s.total < (S.STATS_MIN || 5)) {
+        var t = document.getElementById('hc-title');
+        if (t) t.textContent = '답변 약속';
+        el.innerHTML = promiseHtml();
+        return;
+      }
       el.innerHTML = '<div class="hc-stats">' +
         '<div class="stat"><b data-count="' + s.total + '">' + s.total + '</b><span>전체 접수</span></div>' +
         '<div class="stat"><b data-count="' + s.replied + '">' + s.replied + '</b><span>답변 완료</span></div>' +
@@ -78,7 +94,7 @@
     loadBoard().then(function (res) {
       if (!res || !res.ok) { el.innerHTML = '<div class="notice error">현황을 불러오지 못했습니다.</div>'; return; }
       var s = res.stats;
-      var statsHtml = '<div class="stats">' +
+      var statsHtml = s.total < (S.STATS_MIN || 5) ? '' : '<div class="stats">' +
         '<div class="stat"><b data-count="' + s.total + '">' + s.total + '</b><span>전체 접수</span></div>' +
         '<div class="stat"><b data-count="' + s.replied + '">' + s.replied + '</b><span>답변 완료</span></div>' +
         '<div class="stat"><b data-count="' + s.open + '">' + s.open + '</b><span>처리 중</span></div>' +
