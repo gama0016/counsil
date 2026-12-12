@@ -187,6 +187,13 @@ main.wrap { padding-top: 20px; padding-bottom: 40px; }
 .depts { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .dept { background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; border-left: 4px solid var(--blue); }
 .dept b { color: var(--ink); font-size: 1.02rem; }
+/* 부서 아이콘: 한눈에 역할을 알아보도록 학교 3색 배경 위 선 아이콘 */
+.dept-head { display: flex; align-items: center; gap: 10px; }
+.dept-ico { width: 38px; height: 38px; padding: 8px; border-radius: 11px; flex: none; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
+.dept-ico.red { background: var(--red-bg); stroke: var(--red); }
+.dept-ico.blue { background: var(--blue-bg); stroke: var(--blue-ink); }
+.dept-ico.gray { background: var(--bg2); stroke: var(--ink); }
+.dept-head + p { margin-top: 8px; }
 .dept p { font-size: .9rem; margin: 4px 0 6px; }
 .dept span { display: inline-block; font-size: .75rem; font-weight: 700; color: var(--blue-ink); background: var(--blue-bg); border-radius: 999px; padding: 2px 9px; }
 .dept span::before { content: '이런 건의 → '; font-weight: 400; }
@@ -420,6 +427,7 @@ ul.rules li { margin-bottom: 6px; }
   .quick a:hover, .dept:hover, .item:hover, .promise:hover, .chips.big .choice:hover {
     transform: translateY(-3px); box-shadow: 0 2px 4px rgba(58, 59, 61, .06), 0 12px 28px rgba(58, 59, 61, .12);
   }
+  .dept:hover .dept-ico { transform: scale(1.08) rotate(-4deg); }
   .notice-item:hover { box-shadow: 0 2px 4px rgba(58, 59, 61, .06), 0 10px 24px rgba(58, 59, 61, .1); }
   .notice-list a:hover { background: var(--bg); }
   .notice-list a:hover .t { color: var(--red); }
