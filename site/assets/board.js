@@ -36,9 +36,40 @@
     '</article>';
   }
 
+  // 한 페이지에서 여러 곳이 같은 현황을 쓰므로 요청 1회로 공유
+  var boardReq = null;
   function loadBoard() {
     if (!GH.apiReady()) return Promise.resolve(null);
-    return GH.apiGet('board').catch(function () { return { ok: false, error: '네트워크 오류' }; });
+    if (!boardReq) boardReq = GH.apiGet('board').catch(function () { return { ok: false, error: '네트워크 오류' }; });
+    return boardReq;
+  }
+
+  // 숫자 카드: 값 + 막대(기한 내 답변 비율)
+  function rateHtml(s) {
+    var rate = s.replied ? Math.round(s.onTime / s.replied * 100) : null;
+    return '<div class="stat stat-rate"><b' + (rate === null ? '>–' : ' data-count="' + rate + '" data-suffix="%">' + rate + '%') + '</b>' +
+      '<span>기한 내 답변</span>' +
+      '<i class="stat-bar" aria-hidden="true"><i style="--p:' + (rate || 0) + '%"></i></i></div>';
+  }
+
+  // 홈 첫 화면 오른쪽(넓은 화면) 처리 현황 카드
+  function renderHeroStats(el) {
+    if (!el) return;
+    if (!GH.apiReady()) {
+      el.innerHTML = '<div class="hc-ready">접수가 시작되면 이곳에 처리 현황이 표시됩니다.</div>';
+      return;
+    }
+    el.innerHTML = '<div class="hc-stats">' + new Array(4).join('<div class="stat"><i class="skel w60"></i><i class="skel w90"></i></div>') + '</div>';
+    loadBoard().then(function (res) {
+      if (!res || !res.ok) { el.innerHTML = '<div class="hc-ready">현황을 불러오지 못했습니다.</div>'; return; }
+      var s = res.stats;
+      el.innerHTML = '<div class="hc-stats">' +
+        '<div class="stat"><b data-count="' + s.total + '">' + s.total + '</b><span>전체 접수</span></div>' +
+        '<div class="stat"><b data-count="' + s.replied + '">' + s.replied + '</b><span>답변 완료</span></div>' +
+        '<div class="stat"><b data-count="' + s.open + '">' + s.open + '</b><span>처리 중</span></div>' +
+        '</div>' + rateHtml(s);
+      GH.countUp(el);
+    });
   }
 
   function renderRecent(el, n) {
@@ -137,15 +168,14 @@
       if (!res || !res.ok) { listEl.innerHTML = '<div class="notice error">현황을 불러오지 못했습니다. 새로고침해 주세요.</div>'; return; }
       data = res;
       var s = res.stats;
-      var rate = s.replied ? Math.round(s.onTime / s.replied * 100) : null;
       statsEl.innerHTML =
         '<div class="stat"><b data-count="' + s.total + '">' + s.total + '</b><span>전체 접수</span></div>' +
         '<div class="stat"><b data-count="' + s.replied + '">' + s.replied + '</b><span>답변 완료</span></div>' +
-        '<div class="stat"><b' + (rate === null ? '>–' : ' data-count="' + rate + '" data-suffix="%">' + rate + '%') + '</b><span>기한 내 답변</span></div>';
+        rateHtml(s);
       GH.countUp(statsEl);
       renderList();
     });
   }
 
-  window.GHBoard = { renderRecent: renderRecent, initBoard: initBoard, itemHtml: itemHtml };
+  window.GHBoard = { renderRecent: renderRecent, renderHeroStats: renderHeroStats, initBoard: initBoard, itemHtml: itemHtml };
 })();

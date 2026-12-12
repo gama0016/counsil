@@ -120,13 +120,16 @@
             '<img src="assets/mark.svg" alt="" width="32" height="32">' +
             '<span><b>' + esc(S.ORG_NAME) + '</b><small>' + esc(S.TERM_NAME || '학생 소통 홈페이지') + '</small></span>' +
           '</a>' +
+          '<nav class="nav" aria-label="주 메뉴">' +
+            NAV.map(function (n) {
+              var on = n.href === page || (page === '' && n.href === 'index.html');
+              return '<a href="' + n.href + '"' + (on ? ' aria-current="page"' : '') + '>' + n.label + '</a>';
+            }).join('') +
+          '</nav>' +
         '</div>' +
-        '<nav class="wrap nav" aria-label="주 메뉴">' +
-          NAV.map(function (n) {
-            var on = n.href === page || (page === '' && n.href === 'index.html');
-            return '<a href="' + n.href + '"' + (on ? ' aria-current="page"' : '') + '>' + n.label + '</a>';
-          }).join('') +
-        '</nav>';
+        // 진행 표시: 긴 페이지(body[data-progress])에서 3색 띠가 읽은 만큼 채워짐
+        (document.body.hasAttribute('data-progress') ? '<span class="read-mask" aria-hidden="true"></span>' : '');
+      watchScroll(h);
     }
     var f = document.getElementById('site-footer');
     if (f) {
@@ -146,6 +149,45 @@
           '</p>' +
         '</div>';
     }
+  }
+
+  // 고정 헤더: 스크롤 시 그림자 강조 + 진행 표시
+  function watchScroll(h) {
+    var mask = h.querySelector('.read-mask');
+    var ticking = false;
+    function update() {
+      ticking = false;
+      var y = window.scrollY || document.documentElement.scrollTop;
+      h.classList.toggle('scrolled', y > 8);
+      if (mask) {
+        var max = document.documentElement.scrollHeight - window.innerHeight;
+        var p = max > 0 ? Math.min(y / max, 1) : 1;
+        mask.style.transform = 'scaleX(' + (1 - p) + ')';
+      }
+    }
+    window.addEventListener('scroll', function () {
+      if (!ticking) { ticking = true; requestAnimationFrame(update); }
+    }, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  }
+
+  // 스크롤 등장(넓은 화면·움직임 허용 시만): 화면에 들어올 때 살짝 떠오름
+  function reveal(root) {
+    if (!window.IntersectionObserver || !window.matchMedia ||
+        !window.matchMedia('(min-width: 960px) and (prefers-reduced-motion: no-preference)').matches) return;
+    var els = (root || document).querySelectorAll('[data-reveal]:not(.reveal)');
+    if (!els.length) return;
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+      });
+    }, { rootMargin: '0px 0px -8% 0px' });
+    Array.prototype.forEach.call(els, function (el, i) {
+      el.classList.add('reveal');
+      el.style.setProperty('--d', (i % 4) * 70 + 'ms');
+      io.observe(el);
+    });
   }
 
   function notReadyHtml() {
@@ -246,9 +288,10 @@
     myList: myList, addMine: addMine, removeMine: removeMine,
     notReadyHtml: notReadyHtml, orgLabel: orgLabel, isDone: isDone, DONE: DONE,
     STEPS: ['접수', '이관', '처리 중', '답변 완료'],
-    skeleton: skeleton, countUp: countUp, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew
+    skeleton: skeleton, countUp: countUp, reveal: reveal, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderChrome);
-  else renderChrome();
+  function start() { renderChrome(); reveal(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })();
