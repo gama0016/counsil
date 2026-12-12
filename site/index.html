@@ -20,7 +20,7 @@
   <section class="hero">
     <div class="wrap">
       <p class="eyebrow" id="hero-eyebrow">연암대학교 총학생회</p>
-      <h1 id="hero-title">학우 여러분의 목소리를<br>끝까지 듣겠습니다.</h1>
+      <h1 id="hero-title" class="fill-text"><span class="line" style="--i:0">학우 여러분의 목소리를</span><span class="line" style="--i:1">끝까지 듣겠습니다.</span></h1>
       <p id="hero-sub">불편한 점, 궁금한 점을 이름·학번 없이 남겨 주세요.<br>질문은 48시간, 건의는 12일 안에 답변합니다.</p>
       <div class="cta">
         <a class="primary" href="submit.html?type=건의">건의하기<small>바뀌었으면 하는 것</small></a>
@@ -93,7 +93,12 @@
   <script src="assets/notices.js"></script>
   <script>
     if (window.SITE.TERM_NAME) document.getElementById('hero-eyebrow').textContent = GH.orgLabel();
-    if (window.SITE.SLOGAN) document.getElementById('hero-title').textContent = window.SITE.SLOGAN;
+    // SLOGAN 사용 시 줄바꿈(\n) 기준으로 줄마다 차례로 채움
+    if (window.SITE.SLOGAN) {
+      document.getElementById('hero-title').innerHTML = window.SITE.SLOGAN.split('\n').map(function (t, i) {
+        return '<span class="line" style="--i:' + i + '">' + GH.esc(t) + '</span>';
+      }).join('');
+    }
     GHNotices.renderRecent(document.getElementById('recent-notices'), 3);
     GHBoard.renderRecent(document.getElementById('recent'), 3);
   </script>
