@@ -6,7 +6,8 @@
   <title>총학생회 소개</title>
   <meta name="description" content="연암대학교 총학생회 조직과 부서별 역할, 건의 처리 절차, 이용 규칙, 개인정보 안내">
   <meta name="theme-color" content="#A50034">
-  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -16,7 +17,10 @@
   <header id="site-header"></header>
 
   <main class="wrap">
-    <h1>총학생회 소개</h1>
+    <div class="about-head">
+      <img src="assets/logo-512.png" alt="연암대학교 총학생회 억전(憶傳) 로고" width="120" height="120">
+      <h1>총학생회 소개<small id="term-line"></small></h1>
+    </div>
     <p id="org-line" class="muted">연암대학교 총학생회는 학우 여러분을 대표해 학교와 협의하고, 학생 복지·행사·제휴 사업을 운영합니다.</p>
 
     <section class="section" id="org">
@@ -78,7 +82,7 @@
   <script src="assets/common.js"></script>
   <script>
     if (window.SITE.TERM_NAME) {
-      document.getElementById('org-line').insertAdjacentHTML('afterbegin', '<b>' + GH.esc(GH.orgLabel()) + '</b><br>');
+      document.getElementById('term-line').textContent = GH.orgLabel();
     }
   </script>
 </body>

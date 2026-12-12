@@ -65,7 +65,7 @@ site/                    화면(GitHub Pages로 공개)
   assets/board.js        처리 현황·조회
   assets/admin.js        운영진 화면
   assets/qr.js           QR 포스터
-  assets/mark.svg        임시 마크(총학생회 로고 확정 시 교체)
+  assets/logo-*.png      총학생회 억전 로고(머리말·소개·QR), favicon.png·apple-touch-icon.png 아이콘
   assets/vendor/qrcode.js  QR 생성 라이브러리(MIT, Kazuhiko Arase)
 apps-script/
   Code.gs                접수·저장·공지·관리 API(구글 시트 연결)
@@ -124,7 +124,7 @@ docs/
 | 분류·계열 변경 | `config.js` `CATEGORIES`·`DIVISIONS` + `Code.gs` `CONFIG.CATEGORIES`·`DIVISIONS`(`ROUTING`도) |
 | 부서·직책 변경 | `Code.gs` `CONFIG.DEPARTMENTS`·`ADMINS` → `createAdminKeys` 재실행 → 재배포 + `about.html` 부서 소개 |
 | 답변 기한 변경 | `Code.gs` `QUESTION_HOURS`·`TRANSFER_DAYS`·`PLAN_DAYS`·`ANSWER_DAYS`·`SUGGESTION_DAYS` + 화면 문구(`index.html`·`about.html`·`submit.html`·`common.js`·`qr.js`) |
-| 로고 교체 | `site/assets/mark.svg` 파일 교체(정사각형 SVG) |
+| 로고 교체 | `site/assets/logo-512.png`·`logo-128.png`·`favicon.png`·`apple-touch-icon.png` 교체(원형, 투명 배경 PNG) |
 
 - `Code.gs` 수정 후 반드시: `배포 → 배포 관리 → 연필(수정) → 버전: 새 버전 → 배포`
   - '새 배포'로 만들면 URL이 바뀜 → `config.js` 수정 필요
@@ -157,5 +157,5 @@ npm run e2e     # 휴대폰 화면 기준 전 과정 점검(Playwright 필요)
 - 공용 구글 계정 사용 여부 — 웹 앱 실행 계정 = 배포 계정
 - 사이트 주소(GitHub 계정명·저장소명) 확정 — QR 인쇄 전 결정
 - 교내 QR 부착 허가(학생처 등)·부착 위치 목록
-- 총학생회 로고(홍보부 디자인 기준, `00_공통자료`) — 확정 시 `mark.svg` 교체
+- ~~총학생회 로고~~ — 억전 로고 적용 완료
 - 원문 보관·삭제 기준(개인정보 원칙: 사업 종료 30일 후 삭제와 맞출지)

@@ -34,7 +34,7 @@
       var url = urlFor(l.src);
       return '<section class="poster ' + sz + '">' +
         '<div class="top">' +
-          '<div class="team"><img src="assets/mark.svg" alt="">' + esc(label) + '</div>' +
+          '<div class="team"><img src="assets/logo-512.png" alt="">' + esc(label) + '</div>' +
           '<h1>총학생회 익명 소리함</h1>' +
           '<p class="lead">이름·학번 없이, 건의·질문 남기기</p>' +
         '</div>' +

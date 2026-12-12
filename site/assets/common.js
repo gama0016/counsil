@@ -117,8 +117,8 @@
       h.innerHTML =
         '<div class="wrap header-row">' +
           '<a class="brand" href="index.html" aria-label="홈으로">' +
-            '<img src="assets/mark.svg" alt="" width="32" height="32">' +
-            '<span><b>' + esc(S.ORG_NAME) + '</b><small>' + esc(S.TERM_NAME || '학생 소통 홈페이지') + '</small></span>' +
+            '<img src="assets/logo-128.png" alt="" width="40" height="40">' +
+            '<span><b>' + esc(S.ORG_NAME) + '</b><small>' + esc(S.TERM_NAME ? S.TERM_NAME + ' · 학생 소통 홈페이지' : '학생 소통 홈페이지') + '</small></span>' +
           '</a>' +
           '<nav class="nav" aria-label="주 메뉴">' +
             NAV.map(function (n) {
