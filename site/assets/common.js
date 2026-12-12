@@ -292,13 +292,62 @@
     return !!iso && (Date.now() - new Date(iso).getTime()) < 3 * DAY;
   }
 
+  // 팝업 배너(홈 왼쪽): '24시간 보지 않기' → 이 기기에서 24시간 동안 숨김(배너 id별)
+  var BANNER_KEY = 'gh_banner_hide';
+  function banner() {
+    var b = S.BANNER;
+    if (!b || !b.title || document.getElementById('promo')) return;
+    try {
+      var until = JSON.parse(localStorage.getItem(BANNER_KEY) || '{}')[b.id];
+      if (until && Date.now() < until) return;
+    } catch (e) { /* 저장소를 못 쓰는 환경: 매번 표시 */ }
+    var el = document.createElement('aside');
+    el.id = 'promo';
+    el.className = 'promo';
+    el.setAttribute('aria-label', '알림 배너');
+    el.innerHTML =
+      '<div class="promo-top">' +
+        '<img src="assets/logo-128.png" alt="" width="56" height="56">' +
+        (b.eyebrow ? '<span class="promo-eyebrow">' + esc(b.eyebrow) + '</span>' : '') +
+        '<strong class="promo-title">' + esc(b.title) + '</strong>' +
+      '</div>' +
+      '<div class="promo-body">' +
+        (b.text ? '<p>' + esc(b.text) + '</p>' : '') +
+        (b.link && /^(https:\/\/|[a-z0-9_-]+\.html)/i.test(b.link)
+          ? '<a class="btn primary promo-cta" href="' + esc(b.link) + '">' + esc(b.linkText || '자세히 보기') + '</a>' : '') +
+      '</div>' +
+      '<div class="promo-foot">' +
+        '<button type="button" data-act="day">24시간 보지 않기</button>' +
+        '<button type="button" data-act="close">닫기</button>' +
+      '</div>';
+    function close(day) {
+      if (day) {
+        try {
+          var m = JSON.parse(localStorage.getItem(BANNER_KEY) || '{}');
+          m[b.id] = Date.now() + 24 * 60 * 60 * 1000;
+          localStorage.setItem(BANNER_KEY, JSON.stringify(m));
+        } catch (e) { /* 저장 실패 시 이번만 닫힘 */ }
+      }
+      el.classList.add('out');
+      document.removeEventListener('keydown', onKey);
+      setTimeout(function () { el.remove(); }, 260);
+    }
+    function onKey(e) { if (e.key === 'Escape') close(false); }
+    el.addEventListener('click', function (e) {
+      var act = e.target.getAttribute && e.target.getAttribute('data-act');
+      if (act) close(act === 'day');
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(el);
+  }
+
   window.GH = {
     SRC: SRC, apiReady: apiReady, apiGet: apiGet, apiPost: apiPost,
     fmtDate: fmtDate, fmtDateTime: fmtDateTime, dueLabel: dueLabel, esc: esc,
     myList: myList, addMine: addMine, removeMine: removeMine,
     notReadyHtml: notReadyHtml, orgLabel: orgLabel, isDone: isDone, DONE: DONE,
     STEPS: ['접수', '이관', '처리 중', '답변 완료'],
-    skeleton: skeleton, countUp: countUp, reveal: reveal, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew
+    skeleton: skeleton, countUp: countUp, reveal: reveal, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew, banner: banner
   };
 
   function start() { renderChrome(); reveal(); }

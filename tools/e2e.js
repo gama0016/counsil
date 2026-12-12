@@ -32,6 +32,15 @@ const { createServer } = require('./dev-server');
     assert.ok((await page.textContent('#site-header')).includes('연암대학교 총학생회'));
     await snap('1-home');
 
+    // 팝업 배너: 표시 → '24시간 보지 않기' → 새로고침해도 안 보임
+    await page.waitForSelector('#promo');
+    assert.ok((await page.textContent('#promo')).includes('억전 소통사이트 개설'));
+    await page.click('#promo [data-act="day"]');
+    await page.waitForSelector('#promo', { state: 'detached' });
+    await page.reload();
+    await page.waitForSelector('.cta a');
+    assert.strictEqual(await page.$('#promo'), null, '24시간 보지 않기 후 숨김');
+
     // 2) 건의하기 → 작성 → 접수
     await page.click('.cta .primary');
     await page.waitForSelector('#f');

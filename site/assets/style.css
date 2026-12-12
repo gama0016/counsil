@@ -127,6 +127,41 @@ main.wrap { padding-top: 20px; padding-bottom: 40px; }
   }
 }
 @keyframes text-fill { to { background-position: 0 0; } }
+/* ── 팝업 배너(홈 왼쪽) ── */
+.promo {
+  position: fixed; z-index: 30; left: 12px; right: 12px; bottom: 12px;
+  background: var(--card); border-radius: 18px; overflow: hidden;
+  box-shadow: 0 2px 6px rgba(58, 59, 61, .08), 0 18px 48px rgba(58, 59, 61, .22);
+  animation: promo-in .45s cubic-bezier(.2, .7, .2, 1) both;
+}
+.promo.out { animation: promo-out .25s ease-in both; }
+.promo-top { background: linear-gradient(160deg, #fff 40%, var(--red-bg)); color: var(--ink); padding: 18px 20px 16px; position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+.promo-top::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--tri); }
+.promo-top img { grid-row: span 2; width: 52px; height: 52px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--line), 0 4px 12px rgba(165, 0, 52, .12); }
+.promo-eyebrow { justify-self: start; font-size: .72rem; font-weight: 700; color: #fff; background: var(--red); border-radius: 999px; padding: 2px 9px; }
+.promo-title { font-size: 1.25rem; line-height: 1.3; color: var(--red); }
+.promo-body { padding: 14px 20px 16px; }
+.promo-body p { margin: 0 0 12px; font-size: .92rem; color: var(--text); }
+.promo-cta { width: 100%; }
+.promo-foot { display: flex; border-top: 1px solid var(--line); }
+.promo-foot button { flex: 1; background: none; border: 0; padding: 12px 8px; font: inherit; font-size: .85rem; color: var(--gray); cursor: pointer; }
+.promo-foot button + button { border-left: 1px solid var(--line); color: var(--ink); font-weight: 700; }
+.promo-foot button:hover { background: var(--bg); }
+.promo-foot button:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+@keyframes promo-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes promo-out { to { opacity: 0; transform: translateY(16px); } }
+/* 넓은 화면: 왼쪽에 떠 있는 카드, 왼쪽에서 밀려 들어옴 */
+@media (min-width: 720px) {
+  .promo { right: auto; bottom: auto; left: 24px; top: 132px; width: 300px; animation-name: promo-in-left; animation-delay: .5s; }
+  .promo.out { animation-name: promo-out-left; animation-delay: 0s; }
+  .promo-top { grid-template-columns: 1fr; row-gap: 8px; padding: 22px 22px 18px; }
+  .promo-top img { grid-row: auto; width: 60px; height: 60px; }
+  .promo-title { font-size: 1.35rem; }
+  .promo-body { padding: 16px 22px 18px; }
+}
+@keyframes promo-in-left { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+@keyframes promo-out-left { to { opacity: 0; transform: translateX(-32px); } }
+
 @media (prefers-reduced-motion: reduce) {
   .fill-text .line { animation: none; background-position: 0 0; }
 }

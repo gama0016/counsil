@@ -120,6 +120,7 @@ docs/
 | 공지 올리기(홍보부) | 시트 `공지` 탭에 한 줄 추가 → `게시(Y/N)` = Y. 게시일을 미래로 두면 그날부터 표시(예약 게시). `상단 고정` = Y면 맨 위 |
 | 공지 내리기 | `게시(Y/N)` = N(행 삭제 대신 — 기록 유지) |
 | 기수·명칭·인스타·메일 표시 | `config.js` → `TERM_NAME`·`INSTAGRAM`·`EMAIL` |
+| 홈 팝업 배너 | `config.js` → `BANNER`(제목·문구·버튼). 내용을 바꾸면 `id`도 바꿔야 '24시간 보지 않기'를 누른 학생에게도 다시 표시. 끄려면 `BANNER: null` |
 | 첫 화면 문구 | `config.js` → `SLOGAN`(비우면 기본 문구) |
 | 분류·계열 변경 | `config.js` `CATEGORIES`·`DIVISIONS` + `Code.gs` `CONFIG.CATEGORIES`·`DIVISIONS`(`ROUTING`도) |
 | 부서·직책 변경 | `Code.gs` `CONFIG.DEPARTMENTS`·`ADMINS` → `createAdminKeys` 재실행 → 재배포 + `about.html` 부서 소개 |
