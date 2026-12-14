@@ -186,20 +186,16 @@ test('관리자: 비밀번호 로그인 → 토큰으로만 목록·수정 가�
   assert.strictEqual(e.post({ action: 'admin_list', token: ok.token }).auth, false);
 });
 
-test('관리자: 비밀번호 10회 틀리면 10분 잠금(맞는 비밀번호도), 학생 기능은 정상', () => {
+test('관리자: 여러 번 틀려도 잠기지 않음(남이 일부러 틀려 운영진 로그인을 막을 수 없음)', () => {
   const e = env();
-  let last;
-  for (let i = 0; i < 10; i++) last = e.post({ action: 'admin_login', role: '소통부장', password: 'wrong-' + i });
-  assert.match(last.error, /0회 더 틀리면/);
-  const locked = e.post({ action: 'admin_login', role: '소통부장', password: PW });
-  assert.strictEqual(locked.ok, false);
-  assert.strictEqual(locked.locked, true);
-  assert.ok(e.submit().ok, '잠금 중에도 학생 접수 가능');
-  // 이미 로그인한 운영진은 계속 사용 가능
+  for (let i = 0; i < 50; i++) {
+    const r = e.post({ action: 'admin_login', role: '소통부장', password: 'wrong-' + i });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.error, '비밀번호가 맞지 않습니다.');
+  }
+  assert.ok(e.post({ action: 'admin_login', role: '소통부장', password: PW }).ok, '맞는 비밀번호는 항상 로그인');
   assert.ok(e.post({ action: 'admin_list', token: e.token }).ok);
-  // 10분 뒤 잠금 해제
-  e.services._cache.get('adm_fail').exp = Date.now() - 1;
-  assert.ok(e.post({ action: 'admin_login', role: '소통부장', password: PW }).ok);
+  assert.ok(e.submit().ok);
 });
 
 test('관리자: 비밀번호 변경 시 기존 로그인 해제, 미설정·짧은 비밀번호는 로그인 불가', () => {

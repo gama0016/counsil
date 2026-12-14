@@ -68,8 +68,6 @@ var CONFIG = {
   BOARD_LIMIT: 200,
   NOTICE_LIMIT: 50,
   ADMIN_PW_MIN: 8,              // 관리자 비밀번호 최소 길이(짧으면 로그인 막음)
-  ADMIN_FAIL_LIMIT: 10,         // 관리자 비밀번호 10회 틀리면 10분 잠금(무작위 대입 방지)
-  ADMIN_FAIL_WINDOW_S: 600,
   ADMIN_SESSION_S: 21600        // 로그인 유지 6시간(마지막 사용 기준, Apps Script 캐시 최대값)
 };
 
@@ -345,7 +343,7 @@ function apiNotices_(p) {
 // 관리자 인증
 // - 공용 비밀번호 1개: 스크립트 속성 ADMIN_PASSWORD(서버에서만 비교 → 사이트 JS·저장소에 비밀번호 없음)
 // - 로그인 성공 → 64자 무작위 세션 토큰 발급(서버 캐시 6시간, 사용할 때마다 연장). 브라우저는 토큰만 보관
-// - 10회 틀리면 10분간 로그인 잠금(학생 접수·조회에는 영향 없음)
+// - 틀린 횟수로 잠그지 않음(남이 일부러 틀려 운영진 로그인을 막는 것 방지) → 비밀번호를 길게 정할 것
 // - 비밀번호를 바꾸면 기존 로그인 전부 즉시 해제
 function adminPassword_() {
   return String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD') || '').trim();
@@ -371,24 +369,12 @@ function apiAdminLogin_(p) {
   var role = CONFIG.ADMINS.filter(function (a) { return a.name === String(p.role || ''); })[0];
   if (!role) return { ok: false, error: '직책을 선택해 주세요.' };
 
-  var cache = CacheService.getScriptCache();
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    var fails = Number(cache.get('adm_fail') || 0);
-    if (fails >= CONFIG.ADMIN_FAIL_LIMIT) {
-      return { ok: false, locked: true, error: '비밀번호를 여러 번 틀려 로그인이 잠겼습니다. 10분 뒤 다시 시도해 주세요.' };
-    }
-    var input = String(p.password || '').trim();
-    if (!input || input.length > 200 || !sameText_(digest_(input), digest_(stored))) {
-      cache.put('adm_fail', String(fails + 1), CONFIG.ADMIN_FAIL_WINDOW_S);
-      var left = CONFIG.ADMIN_FAIL_LIMIT - fails - 1;
-      return { ok: false, error: '비밀번호가 맞지 않습니다.' + (left <= 3 ? ' (' + Math.max(left, 0) + '회 더 틀리면 10분 잠금)' : '') };
-    }
-  } finally {
-    lock.releaseLock();
+  var input = String(p.password || '').trim();
+  if (!input || input.length > 200 || !sameText_(digest_(input), digest_(stored))) {
+    return { ok: false, error: '비밀번호가 맞지 않습니다.' };
   }
 
+  var cache = CacheService.getScriptCache();
   var token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').toLowerCase();
   var session = { name: role.name, dept: role.dept, pv: digest_(stored).slice(0, 16) };
   cache.put('adm_s:' + token, JSON.stringify(session), CONFIG.ADMIN_SESSION_S);
