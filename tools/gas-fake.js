@@ -63,11 +63,8 @@ function makeServices() {
   const sheets = {};
   const ss = {
     getSheetByName: (n) => sheets[n] || null,
-    insertSheet: (n) => (sheets[n] = makeSheet(n)),
-    getUrl: () => 'https://docs.google.com/spreadsheets/d/fake'
+    insertSheet: (n) => (sheets[n] = makeSheet(n))
   };
-  const mails = [];
-  const mail = { quota: 100, fail: false };
   const props = {};
   const cache = new Map();
   const logs = [];
@@ -81,16 +78,11 @@ function makeServices() {
       .replace('yy', String(s.getUTCFullYear()).slice(2))
       .replace('MM', p(s.getUTCMonth() + 1))
       .replace('dd', p(s.getUTCDate()))
-      .replace('HH', p(s.getUTCHours()))
-      .replace('mm', p(s.getUTCMinutes()));
+      .replace('HH', p(s.getUTCHours()));
   };
 
   return {
-    _sheets: sheets, _props: props, _cache: cache, _logs: logs, _mails: mails, _mail: mail,
-    MailApp: {
-      getRemainingDailyQuota: () => mail.quota,
-      sendEmail: (m) => { if (mail.fail) throw new Error('메일 서버 오류'); mail.quota--; mails.push(m); }
-    },
+    _sheets: sheets, _props: props, _cache: cache, _logs: logs,
     SpreadsheetApp: {
       openById: () => ss,
       getActiveSpreadsheet: () => ss,
