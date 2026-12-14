@@ -72,5 +72,6 @@
     });
   }
 
-  window.GHNotices = { renderRecent: renderRecent, initPage: initPage };
+  // itemHtml: 관리자 화면 미리보기에서도 같은 모양으로 사용
+  window.GHNotices = { renderRecent: renderRecent, initPage: initPage, itemHtml: itemHtml };
 })();

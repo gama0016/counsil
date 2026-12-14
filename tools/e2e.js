@@ -151,8 +151,7 @@ const { createServer } = require('./dev-server');
     assert.ok(await page.isHidden('#ib-read-view'));
 
     // 복지부장으로 로그인 → 내 부서 폴더 → 처리 결과 답변
-    await page.click('#ib-menu');
-    await page.click('#logout');
+    await page.click('#logout'); // 상단 로그인 정보 옆
     assert.strictEqual(await page.evaluate(() => sessionStorage.getItem('gh_admin_token')), null, '로그아웃 시 토큰 삭제');
     assert.strictEqual(await page.inputValue('#role'), '소통부장', '마지막 직책 기억');
     await page.selectOption('#role', '복지부장');
@@ -182,6 +181,71 @@ const { createServer } = require('./dev-server');
     assert.ok((await page.textContent('#toast-root')).includes(id + ' 저장했어요'));
     assert.strictEqual(row[headers.indexOf('최종 수정자')], '복지부장');
     assert.ok(row[headers.indexOf('처리계획 회신일')] === '' || row[headers.indexOf('처리계획 회신일')] === undefined, '처리 중 미경유');
+
+    // 4-2) 공지사항 탭: 새 글 등록(미리보기) → 홈페이지 표시 → 내리기
+    assert.strictEqual(await page.textContent('#tab-inbox-n'), '', '새 접수 없으면 탭 숫자 숨김');
+    await page.click('#tab-notice');
+    await page.waitForSelector('#nt-list .nt-row');
+    assert.ok(await page.isHidden('#ib-wrap'), '접수함 숨김');
+    assert.strictEqual(await page.locator('#nt-list .nt-row').count(), 4, '시트 예시 글(미게시)까지 표시');
+    assert.match(await page.textContent('#nt-filter [data-f="off"]'), /게시 안 함 1/);
+    await page.click('#nt-filter [data-f="off"]');
+    assert.strictEqual(await page.locator('#nt-list .nt-row').count(), 1);
+    await page.click('#nt-filter [data-f=""]');
+    await page.click('#nt-new');
+    await page.waitForSelector('#nt-form');
+    assert.strictEqual(await page.inputValue('#nt-author'), '복지부', '작성 부서 = 로그인 부서');
+    await page.selectOption('#nt-kind', '복지');
+    await page.fill('#nt-title', '시험 기간 간식 나눔');
+    await page.fill('#nt-body', '12월 18일 12시, 학생회관 앞에서 간식을 나눠 드립니다.\n- 학생증 지참');
+    await page.fill('#nt-link', 'http://example.com');
+    assert.ok((await page.textContent('#nt-pv')).includes('시험 기간 간식 나눔'), '미리보기 반영');
+    await page.check('#nt-form input[name="pin"]');
+    // 저장 안 하고 접수함 탭 → 확인 창(취소하면 그대로)
+    page.once('dialog', (d) => d.dismiss());
+    await page.click('#tab-inbox');
+    assert.ok(await page.isVisible('#nt-form'), '저장 안 한 공지 유지');
+    await page.click('#nt-form button[type="submit"]');
+    assert.match(await page.textContent('#nt-form .save-msg'), /https/, 'http 링크 거부');
+    await page.fill('#nt-link', 'https://example.com/snack');
+    await snap('4b-notice-edit');
+    await page.click('#nt-form button[type="submit"]');
+    await page.waitForFunction(() => /공지를 등록했어요/.test((document.querySelector('#toast-root') || {}).textContent || ''));
+    await page.waitForSelector('#nt-list-view:not(.hidden)');
+    assert.strictEqual(await page.locator('#nt-list .nt-row').count(), 5);
+    const ntRow = page.locator('#nt-list .nt-row', { hasText: '시험 기간 간식 나눔' });
+    assert.match(await ntRow.textContent(), /게시 중/);
+    const nSheet = services._sheets['공지'];
+    const nh = nSheet.rows[0];
+    const nr = nSheet.rows[nSheet.rows.length - 1];
+    assert.strictEqual(nr[nh.indexOf('최종 수정자')], '복지부장');
+    assert.strictEqual(nr[nh.indexOf('작성 부서')], '복지부');
+    await snap('4c-notice-list');
+
+    // 홈페이지 공지 페이지 맨 위(고정)에 표시
+    const pub = await ctx.newPage();
+    await pub.goto(base + 'notices.html');
+    await pub.waitForSelector('#nlist details');
+    assert.strictEqual((await pub.locator('#nlist details').first().locator('.notice-title').textContent()).trim().replace(/새 글$/, ''), '시험 기간 간식 나눔');
+
+    // 수정: 게시 끄기 → 홈페이지에서 내려감, 관리자 목록에는 남음
+    await ntRow.click();
+    await page.waitForSelector('#nt-form');
+    assert.strictEqual(await page.inputValue('#nt-title'), '시험 기간 간식 나눔');
+    await page.uncheck('#nt-form input[name="publish"]');
+    assert.match(await page.textContent('#nt-pv-state'), /게시 안 함/);
+    await page.click('#nt-form button[type="submit"]');
+    await page.waitForFunction(() => /공지를 저장했어요/.test((document.querySelector('#toast-root') || {}).textContent || ''));
+    await page.waitForSelector('#nt-list-view:not(.hidden)');
+    assert.match(await page.locator('#nt-list .nt-row', { hasText: '시험 기간 간식 나눔' }).textContent(), /게시 안 함/);
+    await pub.reload();
+    await pub.waitForSelector('#nlist details');
+    assert.ok(!(await pub.textContent('#nlist')).includes('시험 기간 간식 나눔'), '내린 공지 미표시');
+    await pub.close();
+    // 뒤로 가기·탭 전환
+    await page.click('#tab-inbox');
+    await page.waitForSelector('#ib-wrap:not(.hidden)');
+    assert.ok(await page.isHidden('#nt-view'));
 
     // 5) 공개 보드 없음: 첫 화면에 처리 현황 목록·숫자 없음, 메뉴는 '내 접수 확인'
     await page.goto(base + 'index.html');

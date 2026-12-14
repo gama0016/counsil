@@ -4,7 +4,7 @@
  * - 저장소: 구글 시트 '사이트 대장' 탭(건의·질문 1건 1행), '공지' 탭(홍보부가 직접 작성)
  * - 공개 API: 접수(submit), 접수번호 조회(lookup, 조회 코드 필수·본인만), 공지(notices)
  * - 처리 현황 공개 보드 없음: 접수 건·통계는 학생에게 공개하지 않음(본인 조회만)
- * - 관리자 API: 로그인·목록·수정(관리자 비밀번호로 로그인한 사람만)
+ * - 관리자 API: 로그인·접수 목록·수정, 공지 목록·작성·수정(관리자 비밀번호로 로그인한 사람만)
  * - 처리 기준: 총학생회 운영 시스템 총괄 매뉴얼·소통부 업무 매뉴얼
  *     질문 48시간 안 답변 / 건의 접수 +3일 담당 부서 이관 → 이관 +7일 처리 계획 → 회신 +2일 학생 답변
  * - 개인정보: 이름·학번·IP·기기 정보 미수집(Apps Script는 IP를 전달받지 않음)
@@ -66,6 +66,8 @@ var CONFIG = {
   ANSWER_DAYS: 2,               // 건의: 회신 +2일 안 학생 답변
   SUGGESTION_DAYS: 12,          // 건의 답변 기한 = 3 + 7 + 2
   NOTICE_LIMIT: 50,
+  NOTICE_TITLE_MAX: 120,
+  NOTICE_BODY_MAX: 5000,
   ADMIN_PW_MIN: 8,              // 관리자 비밀번호 최소 길이(짧으면 로그인 막음)
   ADMIN_SESSION_S: 21600        // 로그인 유지 6시간(마지막 사용 기준, Apps Script 캐시 최대값)
 };
@@ -99,7 +101,8 @@ var COLUMNS = [
   { key: 'updatedAt',     header: '최종 수정일시',       date: true,  width: 130 }
 ];
 
-// 공지 탭(홍보부가 시트에서 직접 작성). 게시=Y + 게시일이 지난 글만 홈페이지에 표시
+// 공지 탭(관리자 화면 '공지사항' 또는 시트에서 직접 작성). 게시=Y + 게시일이 지난 글만 홈페이지에 표시
+// 글 주소(notices.html#n5)가 시트 행 번호 기준이라 행 삭제·정렬 대신 게시(Y/N) = N으로 내림
 var NOTICE_COLUMNS = [
   { key: 'date',    header: '게시일',         day: true,  width: 100 },
   { key: 'kind',    header: '구분',                       width: 80 },
@@ -108,7 +111,10 @@ var NOTICE_COLUMNS = [
   { key: 'link',    header: '링크(선택)',     text: true, width: 200 },
   { key: 'publish', header: '게시(Y/N)',                  width: 70 },
   { key: 'pin',     header: '상단 고정(Y/N)',             width: 90 },
-  { key: 'author',  header: '작성 부서',                  width: 90 }
+  { key: 'author',  header: '작성 부서',                  width: 90 },
+  // 관리자 화면에서 저장할 때 자동 기록(예전 시트에는 첫 저장 때 오른쪽 끝에 열 추가)
+  { key: 'updatedBy', header: '최종 수정자',              width: 90 },
+  { key: 'updatedAt', header: '최종 수정일시', date: true, width: 130 }
 ];
 var NOTICE_KINDS = ['공지', '행사', '복지', '제휴', '결과 보고'];
 
@@ -143,6 +149,8 @@ function handle_(action, p) {
       case 'admin_me':     return json_(withAdmin_(p, function (a) { return { ok: true, name: a.name, dept: a.dept }; }));
       case 'admin_list':   return json_(withAdmin_(p, function (a) { return apiAdminList_(a); }));
       case 'admin_update': return json_(withAdmin_(p, function (a) { return apiAdminUpdate_(a, p); }));
+      case 'admin_notices':     return json_(withAdmin_(p, function () { return apiAdminNotices_(); }));
+      case 'admin_notice_save': return json_(withAdmin_(p, function (a) { return apiAdminNoticeSave_(a, p); }));
       default:             return json_({ ok: false, error: '알 수 없는 요청' });
     }
   } catch (err) {
@@ -478,6 +486,112 @@ function apiAdminUpdate_(admin, p) {
 }
 
 // ─────────────────────────────────────────────
+// 관리자 API — 공지
+// ─────────────────────────────────────────────
+// 글 번호 = 'n' + 시트 행 번호(공개 화면 notices.html#n5와 같은 값)
+// ver = 불러올 때의 내용 지문. 저장 때 시트 내용이 그 사이 바뀌었으면(다른 운영진·시트 직접 수정) 덮어쓰지 않음
+function noticeVer_(r) {
+  return hash_(JSON.stringify(NOTICE_COLUMNS.map(function (c) {
+    var v = r[c.key];
+    if (v instanceof Date) return v.getTime();
+    return v === undefined || v === null ? '' : String(v);
+  })));
+}
+
+function noticeAdminView_(r, row) {
+  return {
+    id: 'n' + row,
+    date: iso_(r.date),
+    kind: String(r.kind || ''),
+    title: String(r.title || ''),
+    body: String(r.body || ''),
+    link: String(r.link || ''),
+    publish: String(r.publish).toUpperCase() === 'Y' ? 'Y' : 'N',
+    pin: String(r.pin).toUpperCase() === 'Y' ? 'Y' : 'N',
+    author: String(r.author || ''),
+    updatedBy: String(r.updatedBy || ''),
+    updatedAt: iso_(r.updatedAt),
+    ver: noticeVer_(r)
+  };
+}
+
+// 게시 안 한 글·예약 글까지 모두(빈 줄 제외)
+function apiAdminNotices_() {
+  var sheet = getNoticeSheet_();
+  var map = headerMap_(sheet, NOTICE_COLUMNS);
+  var last = sheet.getLastRow();
+  var items = [];
+  if (last >= 2) {
+    sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues().forEach(function (v, i) {
+      var r = rowToObj_(v, map);
+      if (!String(r.title || '').trim() && !String(r.body || '').trim()) return;
+      items.push(noticeAdminView_(r, i + 2));
+    });
+  }
+  return {
+    ok: true, items: items, now: iso_(new Date()),
+    options: { kinds: NOTICE_KINDS, departments: CONFIG.DEPARTMENTS }
+  };
+}
+
+// 새 글(id 없음) 또는 수정(id + ver). 행 삭제 없음 — 내릴 때는 publish = 'N'
+function apiAdminNoticeSave_(admin, p) {
+  var f = p.fields || {};
+  var title = cleanText_(f.title, CONFIG.NOTICE_TITLE_MAX + 1).replace(/\s*\n\s*/g, ' ');
+  var body = cleanText_(f.body, CONFIG.NOTICE_BODY_MAX + 1);
+  var link = cleanText_(f.link, 501);
+  var kind = String(f.kind || '');
+  var author = String(f.author || '') || admin.dept;
+  var date = parseYmd_(f.date);
+
+  if (!title) return { ok: false, error: '제목을 입력해 주세요.' };
+  if (title.length > CONFIG.NOTICE_TITLE_MAX) return { ok: false, error: '제목은 ' + CONFIG.NOTICE_TITLE_MAX + '자 이하로 적어 주세요.' };
+  if (body.length > CONFIG.NOTICE_BODY_MAX) return { ok: false, error: '내용은 ' + CONFIG.NOTICE_BODY_MAX + '자 이하로 적어 주세요.' };
+  if (NOTICE_KINDS.indexOf(kind) < 0) return { ok: false, error: '구분을 선택해 주세요.' };
+  if (CONFIG.DEPARTMENTS.indexOf(author) < 0) return { ok: false, error: '작성 부서 값 오류' };
+  if (!date) return { ok: false, error: '게시일 형식 오류(YYYY-MM-DD)' };
+  if (link && !/^https:\/\/[^\s"'<>]+$/.test(link)) return { ok: false, error: '링크는 https://로 시작하는 주소만 넣을 수 있습니다.' };
+
+  var next = {
+    date: date, kind: kind, title: title, body: body, link: link,
+    publish: f.publish === 'Y' ? 'Y' : 'N', pin: f.pin === 'Y' ? 'Y' : 'N', author: author,
+    updatedBy: admin.name, updatedAt: new Date()
+  };
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = getNoticeSheet_();
+    ensureHeaders_(sheet, NOTICE_COLUMNS);
+    var map = headerMap_(sheet, NOTICE_COLUMNS);
+    var width = sheet.getLastColumn();
+    var key;
+
+    if (p.id) {
+      var m = /^n(\d+)$/.exec(String(p.id));
+      var row = m ? Number(m[1]) : 0;
+      if (row < 2 || row > sheet.getLastRow()) return { ok: false, error: '해당 공지를 찾지 못했습니다. 새로고침해 주세요.' };
+      var cur = rowToObj_(sheet.getRange(row, 1, 1, width).getValues()[0], map);
+      if (noticeVer_(cur) !== String(p.ver || '')) {
+        return { ok: false, conflict: true, error: '그 사이 다른 곳에서 이 공지가 수정됐습니다. 새로고침 후 다시 수정해 주세요.' };
+      }
+      // 바뀐 칸만 기록(시트에 따로 넣은 수식·열은 건드리지 않음)
+      for (key in next) if (map[key]) sheet.getRange(row, map[key]).setValue(cellValue_(next[key]));
+      return { ok: true, id: 'n' + row };
+    }
+
+    var line = [];
+    for (var i = 0; i < width; i++) line.push('');
+    for (key in next) if (map[key]) line[map[key] - 1] = cellValue_(next[key]);
+    var newRow = sheet.getLastRow() + 1;
+    sheet.getRange(newRow, 1, 1, width).setValues([line]);
+    return { ok: true, id: 'n' + newRow };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ─────────────────────────────────────────────
 // 시트 입출력
 // ─────────────────────────────────────────────
 function spreadsheet_() {
@@ -496,6 +610,14 @@ function sheetOf_(name, cols) {
     sheet.setFrozenRows(1);
   }
   return sheet;
+}
+
+// 예전에 만든 시트에 없는 머리글을 오른쪽 끝에 추가(기존 열 위치·내용은 그대로)
+function ensureHeaders_(sheet, cols) {
+  var lastCol = sheet.getLastColumn();
+  var have = lastCol ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) { return String(h).trim(); }) : [];
+  var missing = cols.filter(function (c) { return have.indexOf(c.header) < 0; }).map(function (c) { return c.header; });
+  if (missing.length) sheet.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]);
 }
 
 function getSheet_() { return sheetOf_(CONFIG.SHEET_NAME, COLUMNS); }

@@ -1,4 +1,4 @@
-/* 관리자 화면: 비밀번호 로그인 + 메일함 형식 접수함(폴더·목록·상세 처리)
+/* 관리자 화면: 비밀번호 로그인 + 메일함 형식 접수함(폴더·목록·상세 처리) + 공지사항 작성·수정
  * 비밀번호는 서버(Apps Script)에서만 확인. 브라우저에는 로그인 토큰만 이 탭 동안 보관 */
 (function () {
   var esc = GH.esc;
@@ -16,6 +16,14 @@
   var reading = null;   // { id, order: [id…] } 상세 화면에서 보는 건
   var dirty = false;    // 상세 화면에서 저장 안 한 수정이 있는지
   var listScroll = 0;
+  var LEAVE_MSG = '저장하지 않은 수정 내용이 있습니다. 저장하지 않고 나갈까요?';
+
+  // 상단 탭: 'inbox'(접수함) | 'notice'(공지사항)
+  var TAB_STORE = 'gh_admin_tab';
+  var tab = 'inbox';
+  var nt = null;          // 공지 목록 { items, now, options }
+  var ntFilter = '';      // '' | 'on' | 'wait' | 'off'
+  var ntEditing = null;   // 편집 중인 공지 id('n5'), 새 글이면 'new'
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -32,7 +40,7 @@
   function show(which) {
     $('login-view').classList.toggle('hidden', which !== 'login');
     $('main-view').classList.toggle('hidden', which !== 'main');
-    document.title = which === 'main' ? '접수 관리 · 억전 소통' : '관리자 로그인 · 억전 소통';
+    document.title = which !== 'main' ? '관리자 로그인 · 억전 소통' : (tab === 'notice' ? '공지 관리 · 억전 소통' : '접수 관리 · 억전 소통');
   }
 
   function resetInbox() {
@@ -41,7 +49,11 @@
     $('ib-q').value = ''; $('ib-sort').value = 'urgent';
     $('alist').innerHTML = ''; $('ib-read-view').innerHTML = '';
     $('ib-read-view').classList.add('hidden'); $('ib-list-view').classList.remove('hidden');
-    if (history.state && history.state.ib) history.replaceState(null, '', location.pathname + location.search);
+    nt = null; ntEditing = null; ntFilter = '';
+    $('nt-list').innerHTML = ''; $('nt-edit-view').innerHTML = '';
+    $('nt-edit-view').classList.add('hidden'); $('nt-list-view').classList.remove('hidden');
+    setTab('inbox');
+    if (history.state && (history.state.ib || history.state.nt)) history.replaceState(null, '', location.pathname + location.search);
   }
 
   function call(action, body) {
@@ -277,6 +289,9 @@
   function renderInbox() {
     renderFolders();
     renderList();
+    var fresh = data.items.filter(function (it) { return it.status === '접수'; }).length;
+    $('tab-inbox-n').textContent = fresh ? String(fresh) : '';
+    $('tab-inbox-n').title = '새 접수 ' + fresh + '건';
   }
 
   function load() {
@@ -294,7 +309,7 @@
       }
       renderInbox();
       if (reading) renderRead();
-      if (first) openFromHash();
+      if (first && tab === 'inbox') openFromHash();
     });
   }
 
@@ -340,10 +355,10 @@
     if (restore !== false) window.scrollTo(0, listScroll);
   }
 
-  // 저장 안 한 수정이 있으면 확인
+  // 저장 안 한 수정(접수 처리·공지 작성)이 있으면 확인
   function leaveRead() {
-    if (!reading || !dirty) return true;
-    return window.confirm('저장하지 않은 수정 내용이 있습니다. 저장하지 않고 나갈까요?');
+    if (!dirty) return true;
+    return window.confirm(LEAVE_MSG);
   }
 
   function backToList() {
@@ -355,19 +370,32 @@
 
   function openFromHash() {
     var id = decodeURIComponent(location.hash.slice(1));
-    if (!id || !itemById(id)) return;
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    if (!id || !itemById(id)) return false;
     // 링크로 바로 열었을 때도 '뒤로 가기' = 목록
-    history.replaceState(null, '', location.pathname + location.search);
     openRead(id, true, filtered().map(function (x) { return x.id; }));
+    return true;
   }
 
   window.addEventListener('popstate', function (e) {
-    if (!data || $('main-view').classList.contains('hidden')) return;
-    var id = e.state && e.state.ib;
-    if (reading && dirty && !window.confirm('저장하지 않은 수정 내용이 있습니다. 저장하지 않고 나갈까요?')) {
-      history.pushState({ ib: reading.id }, '', '#' + encodeURIComponent(reading.id)); // 그대로 머무름
+    if ($('main-view').classList.contains('hidden')) return;
+    var st = e.state || {};
+    if (dirty) {
+      if (!window.confirm(LEAVE_MSG)) {
+        // 그대로 머무름
+        if (reading) history.pushState({ ib: reading.id }, '', '#' + encodeURIComponent(reading.id));
+        else if (ntEditing) history.pushState({ nt: ntEditing }, '', '#notice');
+        return;
+      }
+      dirty = false;
+    }
+    if (tab === 'notice') {
+      if (st.nt && nt && st.nt !== ntEditing) openNotice(st.nt === 'new' ? null : st.nt, false);
+      else if (!st.nt && ntEditing) closeNotice();
       return;
     }
+    if (!data) return;
+    var id = st.ib;
     if (id && itemById(id)) {
       dirty = false;
       reading = { id: id, order: (reading && reading.order) || [id] };
@@ -523,6 +551,238 @@
     };
   }
 
+  // ── 상단 탭 ──
+  function getTabPref() { try { return sessionStorage.getItem(TAB_STORE) || ''; } catch (e) { return ''; } }
+  function setTab(t) {
+    tab = t;
+    Array.prototype.forEach.call(document.querySelectorAll('.adm-tab'), function (b) { b.setAttribute('aria-selected', b.dataset.tab === t ? 'true' : 'false'); });
+    $('ib-wrap').classList.toggle('hidden', t !== 'inbox');
+    $('nt-view').classList.toggle('hidden', t !== 'notice');
+    try { sessionStorage.setItem(TAB_STORE, t); } catch (e) { /* 무시 */ }
+    if (!$('main-view').classList.contains('hidden')) show('main');
+  }
+  function switchTab(t) {
+    if (t === tab) {
+      if (t === 'notice' && ntEditing) backFromNotice(); // 탭을 다시 누르면 목록으로
+      return;
+    }
+    if (!leaveRead()) return;
+    dirty = false;
+    closeDrawer();
+    if (reading) showList(false);
+    if (ntEditing) closeNotice();
+    if (history.state && (history.state.ib || history.state.nt)) history.replaceState(null, '', location.pathname + location.search);
+    setTab(t);
+    if (t === 'notice' && !nt) loadNotices();
+    window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.adm-tab'), function (b) {
+    b.onclick = function () { switchTab(b.dataset.tab); };
+  });
+
+  // ── 공지사항 ──
+  // 상태: off = 게시 안 함, wait = 게시일이 아직 안 됨(예약), on = 홈페이지에 보이는 중
+  function ntState(n, now) {
+    if (n.publish !== 'Y') return 'off';
+    if (n.date && new Date(n.date) > new Date(now || Date.now())) return 'wait';
+    return 'on';
+  }
+  var NT_LABEL = { on: '게시 중', wait: '예약', off: '게시 안 함' };
+  function ntById(id) { return nt && nt.items.filter(function (x) { return x.id === id; })[0]; }
+  // 공지는 날짜만(시간 없음): 올해 = 12.14, 다른 해 = 25.12.14
+  function ntDate(iso, now) {
+    if (!iso) return '-';
+    var x = new Date(iso);
+    var p = function (v) { return v < 10 ? '0' + v : '' + v; };
+    var md = p(x.getMonth() + 1) + '.' + p(x.getDate());
+    return x.getFullYear() === new Date(now).getFullYear() ? md : String(x.getFullYear()).slice(2) + '.' + md;
+  }
+  function todayYmd() { return ymd(new Date().toISOString()); }
+
+  function loadNotices() {
+    if (!nt) $('nt-list').innerHTML = '<li>' + GH.skeleton('list', 4) + '</li>';
+    return call('admin_notices').then(function (res) {
+      if (!res.ok) {
+        // 서버(Code.gs)가 예전 버전이면 공지 관리 요청을 모름 → 업데이트 안내
+        var msg = res.error === '알 수 없는 요청' ? '서버 코드 업데이트가 필요합니다. Apps Script에 새 Code.gs를 붙여넣고 새 버전으로 배포해 주세요.' : res.error;
+        if (res.auth !== false) $('nt-list').innerHTML = '<li><div class="notice error">' + esc(msg) + '</div></li>';
+        return;
+      }
+      nt = res;
+      renderNoticeList();
+      if (ntEditing && ntEditing !== 'new' && !dirty) renderNoticeEdit();
+    });
+  }
+
+  function renderNoticeList() {
+    var now = nt.now;
+    var counts = { '': nt.items.length, on: 0, wait: 0, off: 0 };
+    nt.items.forEach(function (n) { counts[ntState(n, now)]++; });
+    Array.prototype.forEach.call($('nt-filter').querySelectorAll('.ib-chip'), function (b) {
+      var f = b.dataset.f;
+      b.setAttribute('aria-pressed', f === ntFilter ? 'true' : 'false');
+      b.textContent = (f ? NT_LABEL[f] : '전체') + ' ' + counts[f];
+    });
+    $('nt-n').textContent = '게시 중 ' + counts.on + '건';
+    // 최근 게시일 순(같으면 나중에 쓴 글 먼저)
+    var list = nt.items.filter(function (n) { return !ntFilter || ntState(n, now) === ntFilter; }).slice().sort(function (a, b) {
+      if ((a.date || '') !== (b.date || '')) return (a.date || '') < (b.date || '') ? 1 : -1;
+      return Number(b.id.slice(1)) - Number(a.id.slice(1));
+    });
+    $('nt-list').innerHTML = list.length ? list.map(function (n) {
+      var stt = ntState(n, now);
+      return '<li><button type="button" class="nt-row' + (stt === 'off' ? ' off' : '') + '" data-id="' + esc(n.id) + '">' +
+        '<span class="c-kind"><span class="badge kind-' + esc(n.kind) + '">' + esc(n.kind || '공지') + '</span></span>' +
+        '<span class="c-t nt-t">' + (n.pin === 'Y' ? '<span class="badge pin">고정</span>' : '') + '<span class="t">' + esc(n.title || '(제목 없음)') + '</span></span>' +
+        '<span class="c-st"><span class="nst nst-' + stt + '">' + NT_LABEL[stt] + '</span></span>' +
+        '<span class="c-by nt-by">' + esc(n.author || '-') + '</span>' +
+        '<span class="c-date nt-date">' + ntDate(n.date, now) + '</span>' +
+      '</button></li>';
+    }).join('') : '<li class="empty">' + (ntFilter ? '이 상태의 공지가 없습니다.' : '아직 공지가 없습니다. 오른쪽 위 \'새 공지 쓰기\'로 시작하세요.') + '</li>';
+    Array.prototype.forEach.call($('nt-list').querySelectorAll('.nt-row'), function (b) {
+      b.onclick = function () { openNotice(b.dataset.id, true); };
+    });
+  }
+
+  function openNotice(id, push) {
+    if (id && !ntById(id)) return;
+    ntEditing = id || 'new';
+    dirty = false;
+    var state = { nt: ntEditing };
+    if (push) history.pushState(state, '', '#notice');
+    else history.replaceState(state, '', '#notice');
+    $('nt-list-view').classList.add('hidden');
+    $('nt-edit-view').classList.remove('hidden');
+    renderNoticeEdit();
+    window.scrollTo(0, 0);
+  }
+
+  function closeNotice() {
+    ntEditing = null; dirty = false;
+    $('nt-edit-view').classList.add('hidden');
+    $('nt-edit-view').innerHTML = '';
+    $('nt-list-view').classList.remove('hidden');
+    if (nt) renderNoticeList();
+  }
+
+  function backFromNotice() {
+    if (!leaveRead()) return;
+    dirty = false;
+    if (history.state && history.state.nt) history.back();
+    else closeNotice();
+  }
+
+  function renderNoticeEdit() {
+    var isNew = ntEditing === 'new';
+    var n = isNew ? { kind: '공지', title: '', body: '', link: '', date: '', publish: 'Y', pin: 'N', author: myDept } : ntById(ntEditing);
+    if (!n) { closeNotice(); return; }
+    var o = nt.options;
+    var dateVal = n.date ? ymd(n.date) : todayYmd();
+    var meta = isNew ? '' :
+      '<dl class="r-meta" style="margin-top:4px">' +
+        '<dt>글 주소</dt><dd>notices.html#' + esc(n.id) + '</dd>' +
+        (n.updatedBy ? '<dt>최종 수정</dt><dd>' + esc(n.updatedBy) + (n.updatedAt ? ' · ' + esc(GH.fmtDateTime(n.updatedAt)) : '') + '</dd>' : '') +
+      '</dl>';
+    $('nt-edit-view').innerHTML =
+      '<div class="ib-readbar">' +
+        '<button type="button" class="btn small ghost" data-act="nt-back">← 공지 목록</button>' +
+        (!isNew && ntState(n, nt.now) === 'on' ? '<a class="btn small ghost" href="notices.html#' + esc(n.id) + '" target="_blank" rel="noopener">홈페이지에서 보기</a>' : '') +
+      '</div>' +
+      '<div class="nt-grid">' +
+        '<section class="r-work" aria-label="공지 작성">' +
+          '<h2>' + (isNew ? '새 공지 쓰기' : '공지 수정') + '</h2>' +
+          '<form id="nt-form" novalidate>' +
+            '<div class="grid2">' +
+              '<div class="field"><label for="nt-kind">구분</label><select id="nt-kind" name="kind">' + opts(o.kinds, n.kind || '공지') + '</select></div>' +
+              '<div class="field"><label for="nt-author">작성 부서</label><select id="nt-author" name="author">' + opts(o.departments, n.author || myDept) + '</select></div>' +
+            '</div>' +
+            '<div class="field"><label for="nt-title">제목</label><input id="nt-title" name="title" type="text" maxlength="120" required value="' + esc(n.title) + '" placeholder="예: 2027 새학기 웰컴 주간 안내"></div>' +
+            '<div class="field"><label for="nt-body">내용</label><textarea id="nt-body" name="body" maxlength="5000" placeholder="날짜·장소·대상·신청 방법을 적어 주세요.">' + esc(n.body) + '</textarea>' +
+              '<div class="counter"><span id="nt-count">' + n.body.length + '</span> / 5000</div></div>' +
+            '<div class="field"><label for="nt-link">관련 링크 <span class="muted small">(선택 · https://로 시작)</span></label><input id="nt-link" name="link" type="url" inputmode="url" maxlength="500" placeholder="https://" value="' + esc(n.link) + '"></div>' +
+            '<div class="field"><label for="nt-date">게시일</label><input id="nt-date" name="date" type="date" required value="' + dateVal + '">' +
+              '<p class="hint">오늘 이후 날짜로 정하면 그날부터 홈페이지에 자동으로 보입니다(예약).</p></div>' +
+            '<div class="nt-checks">' +
+              '<label class="check"><input type="checkbox" name="publish"' + (n.publish === 'Y' ? ' checked' : '') + '><span>홈페이지에 게시</span></label>' +
+              '<label class="check"><input type="checkbox" name="pin"' + (n.pin === 'Y' ? ' checked' : '') + '><span>맨 위에 고정</span></label>' +
+            '</div>' +
+            '<p class="hint">회장단 명의 공식 입장이 담긴 공지는 회장단 확인 후 게시해 주세요.</p>' +
+            '<div class="save-row"><button class="btn" type="submit">' + (isNew ? '등록' : '저장') + '</button><span class="save-msg" aria-live="polite"></span></div>' +
+          '</form>' +
+        '</section>' +
+        '<aside class="r-info nt-pv" aria-label="미리보기">' +
+          '<p class="nt-pv-label">학생 화면 미리보기 · <span id="nt-pv-state"></span></p>' +
+          '<div id="nt-pv"></div>' + meta +
+        '</aside>' +
+      '</div>';
+    $('nt-edit-view').querySelector('[data-act="nt-back"]').onclick = backFromNotice;
+    bindNoticeForm($('nt-form'), isNew ? null : n);
+  }
+
+  function noticeFields(form) {
+    var el = form.elements;
+    return {
+      kind: el.kind.value,
+      author: el.author.value,
+      title: el.title.value.trim(),
+      body: el.body.value,
+      link: el.link.value.trim(),
+      date: el.date.value,
+      publish: el.publish.checked ? 'Y' : 'N',
+      pin: el.pin.checked ? 'Y' : 'N'
+    };
+  }
+
+  function renderPreview(form) {
+    var f = noticeFields(form);
+    var dateIso = f.date ? new Date(f.date + 'T00:00:00+09:00').toISOString() : '';
+    var stt = ntState({ publish: f.publish, date: dateIso }, new Date().toISOString());
+    $('nt-pv-state').innerHTML = '<span class="nst nst-' + stt + '">' + NT_LABEL[stt] + '</span>' +
+      (stt === 'wait' ? ' ' + esc(GH.fmtDate(dateIso)) + '부터 표시' : stt === 'off' ? ' 학생에게 안 보임' : '');
+    $('nt-pv').innerHTML = GHNotices.itemHtml({
+      id: 'nt-pv-item', date: dateIso, kind: f.kind, title: f.title || '(제목 없음)', body: f.body,
+      link: /^https:\/\/[^\s"'<>]+$/.test(f.link) ? f.link : '', pin: f.pin === 'Y'
+    }, true);
+    $('nt-pv').querySelector('summary').onclick = function (e) { e.preventDefault(); };
+  }
+
+  function bindNoticeForm(form, n) {
+    renderPreview(form);
+    form.oninput = form.onchange = function () {
+      dirty = true;
+      form.querySelector('.save-msg').textContent = '';
+      $('nt-count').textContent = form.elements.body.value.length;
+      renderPreview(form);
+    };
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      var msg = form.querySelector('.save-msg');
+      var f = noticeFields(form);
+      var fail = function (t, el) { msg.textContent = t; msg.style.color = 'var(--over)'; GH.shake(el || msg); if (el) el.focus(); };
+      if (!f.title) return fail('제목을 입력해 주세요.', form.elements.title);
+      if (f.link && !/^https:\/\/[^\s"'<>]+$/.test(f.link)) return fail('링크는 https://로 시작하는 주소만 넣을 수 있습니다.', form.elements.link);
+      if (!f.date) return fail('게시일을 정해 주세요.', form.elements.date);
+      var btn = form.querySelector('button[type="submit"]');
+      GH.btnLoading(btn, true, '저장 중…'); msg.textContent = ''; msg.style.color = '';
+      call('admin_notice_save', { id: n ? n.id : '', ver: n ? n.ver : '', fields: f }).then(function (res) {
+        GH.btnLoading(btn, false);
+        if (!res.ok) { if (res.auth !== false) fail(res.error || '저장 실패'); return; }
+        dirty = false;
+        var stt = ntState({ publish: f.publish, date: new Date(f.date + 'T00:00:00+09:00').toISOString() }, new Date().toISOString());
+        backFromNotice();
+        loadNotices().then(function () {
+          GH.toast('공지를 ' + (n ? '저장' : '등록') + '했어요 · ' + NT_LABEL[stt], 'ok', 2600);
+        });
+      });
+    };
+  }
+
+  $('nt-new').onclick = function () { if (nt) openNotice(null, true); };
+  $('nt-refresh').onclick = function () { var b = this; GH.btnLoading(b, true, '불러오는 중…'); loadNotices().then(function () { GH.btnLoading(b, false); }); };
+  Array.prototype.forEach.call($('nt-filter').querySelectorAll('.ib-chip'), function (b) {
+    b.onclick = function () { ntFilter = b.dataset.f; renderNoticeList(); };
+  });
+
   // ── 모바일 폴더 서랍 ──
   function openDrawer() {
     $('ib-side').classList.add('open');
@@ -624,5 +884,10 @@
     return;
   }
   token = getToken();
-  if (token) { show('main'); load(); } else { show('login'); loadRoles(); }
+  if (token) {
+    show('main');
+    // 새로고침해도 보던 탭 유지
+    if (getTabPref() === 'notice' || location.hash === '#notice') switchTab('notice');
+    load();
+  } else { show('login'); loadRoles(); }
 })();

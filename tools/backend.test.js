@@ -283,3 +283,86 @@ test('공지: 게시=Y·게시일 지난 글만, 고정 먼저·최신순, https
   assert.strictEqual(items[1].link, 'https://example.com/a');
   assert.strictEqual(e.get({ action: 'notices', limit: '1' }).items.length, 1);
 });
+
+test('공지 관리: 로그인 필요, 새 글·수정·내리기, 공개 화면 반영', () => {
+  const e = env();
+  assert.strictEqual(e.post({ action: 'admin_notices' }).auth, false, '토큰 없으면 거부');
+  assert.strictEqual(e.post({ action: 'admin_notice_save', fields: { title: 'x' } }).auth, false);
+
+  let list = e.post({ action: 'admin_notices', token: e.token });
+  assert.ok(list.ok);
+  assert.strictEqual(list.items.length, 1, '예시 행(미게시)도 관리자 목록에는 표시');
+  assert.strictEqual(list.items[0].publish, 'N');
+  assert.deepStrictEqual(list.options.kinds, ['공지', '행사', '복지', '제휴', '결과 보고']);
+
+  const today = e.ctx.Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  const base = { kind: '행사', title: '축제 안내', body: '5월 축제 일정입니다.\n- 1일차 공연', link: '', date: today, publish: 'Y', pin: 'N', author: '' };
+  const save = (fields, extra = {}) => e.post(Object.assign({ action: 'admin_notice_save', token: e.token, fields: Object.assign({}, base, fields) }, extra));
+
+  // 입력 검증
+  assert.match(save({ title: '  ' }).error, /제목/);
+  assert.match(save({ kind: '없는구분' }).error, /구분/);
+  assert.match(save({ date: '2026/12/01' }).error, /게시일/);
+  assert.match(save({ link: 'http://example.com' }).error, /https/);
+  assert.match(save({ link: 'javascript:alert(1)' }).error, /https/);
+  assert.match(save({ author: '없는부서' }).error, /작성 부서/);
+
+  // 새 글 → 공개 화면에 표시, 작성 부서 기본값 = 로그인한 직책의 부서
+  const r = save({});
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.match(r.id, /^n\d+$/);
+  let pub = e.get({ action: 'notices' }).items;
+  assert.deepStrictEqual(pub.map((x) => x.title), ['축제 안내']);
+  assert.strictEqual(pub[0].id, r.id, '공개 글 번호와 같음');
+  assert.strictEqual(pub[0].body, '5월 축제 일정입니다.\n- 1일차 공연', '- 로 시작하는 줄 그대로');
+  list = e.post({ action: 'admin_notices', token: e.token });
+  let mine = list.items.find((x) => x.id === r.id);
+  assert.strictEqual(mine.author, '소통부');
+  assert.strictEqual(mine.updatedBy, '소통부장');
+  assert.ok(mine.updatedAt);
+
+  // 오래된 ver로 저장 → 거부(덮어쓰기 방지)
+  const oldVer = mine.ver;
+  let u = save({ title: '축제 안내(수정)' }, { id: r.id, ver: oldVer });
+  assert.ok(u.ok, JSON.stringify(u));
+  assert.strictEqual(u.id, r.id, '수정해도 글 번호 유지');
+  u = save({ title: '덮어쓰기 시도' }, { id: r.id, ver: oldVer });
+  assert.strictEqual(u.ok, false);
+  assert.strictEqual(u.conflict, true);
+  assert.strictEqual(e.get({ action: 'notices' }).items[0].title, '축제 안내(수정)');
+
+  // 내리기(게시 N) → 공개 화면에서 사라지고 관리자 목록에는 남음
+  mine = e.post({ action: 'admin_notices', token: e.token }).items.find((x) => x.id === r.id);
+  u = save({ title: '축제 안내(수정)', publish: 'N' }, { id: r.id, ver: mine.ver });
+  assert.ok(u.ok);
+  assert.strictEqual(e.get({ action: 'notices' }).items.length, 0);
+  assert.strictEqual(e.post({ action: 'admin_notices', token: e.token }).items.length, 2);
+
+  // 예약 게시: 게시일이 미래면 그날 전까지 비공개
+  const later = e.ctx.Utilities.formatDate(new Date(Date.now() + 3 * 86400000), 'Asia/Seoul', 'yyyy-MM-dd');
+  assert.ok(save({ title: '예약 글', date: later }).ok);
+  assert.strictEqual(e.get({ action: 'notices' }).items.length, 0);
+
+  // 없는 글 번호
+  assert.strictEqual(save({}, { id: 'n999', ver: 'x' }).ok, false);
+  assert.strictEqual(save({}, { id: 'n1', ver: 'x' }).ok, false, '머리글 행 수정 불가');
+});
+
+test('공지 관리: 예전 시트(수정자 열 없음)는 첫 저장 때 오른쪽 끝에 열 추가', () => {
+  const e = env();
+  const n = e.services._sheets['공지'];
+  n.rows[0] = n.rows[0].slice(0, 8); // 예전 8열 시트
+  n.rows[1] = n.rows[1].slice(0, 8);
+  const before = n.rows[1].slice();
+  const list = e.post({ action: 'admin_notices', token: e.token });
+  const ex = list.items[0];
+  const today = e.ctx.Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  const r = e.post({ action: 'admin_notice_save', token: e.token, id: ex.id, ver: ex.ver,
+    fields: { kind: '공지', title: '홈페이지를 열었습니다', body: '본문', link: '', date: today, publish: 'Y', pin: 'Y', author: '홍보부' } });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepStrictEqual(n.rows[0].slice(8), ['최종 수정자', '최종 수정일시']);
+  assert.strictEqual(n.rows[0].length, 10);
+  assert.strictEqual(n.rows[1][8], '소통부장');
+  assert.notDeepStrictEqual(n.rows[1].slice(0, 8), before);
+  assert.strictEqual(e.get({ action: 'notices' }).items[0].title, '홈페이지를 열었습니다');
+});
