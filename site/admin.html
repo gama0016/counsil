@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>운영진 화면</title>
+  <title>관리자 로그인 · 억전 소통</title>
   <meta name="theme-color" content="#A50034">
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -38,6 +38,11 @@
     .badge.flag { background: var(--over-bg); color: var(--over); }
     .save-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .save-msg { font-size: .875rem; }
+    .login-wrap { max-width: 440px; margin: 0 auto; }
+    .login-lead { margin: -4px 0 14px; font-size: .925rem; }
+    .pw-row { display: flex; gap: 8px; align-items: stretch; }
+    .pw-row input { flex: 1 1 auto; min-width: 0; }
+    .pw-row .btn { flex: 0 0 auto; }
     .linkish { background: none; border: 0; color: var(--blue-ink); text-decoration: underline; font: inherit; font-size: .85rem; padding: 0; cursor: pointer; }
   </style>
 </head>
@@ -46,16 +51,29 @@
 
   <main class="wrap">
     <section id="login-view" class="hidden">
-      <h1>운영진 로그인</h1>
-      <form id="login" class="card">
-        <div class="field">
-          <label for="key">관리자 키</label>
-          <input id="key" type="password" autocomplete="current-password" required>
-          <p class="hint">직책별로 받은 키 입력. 키는 다른 사람과 공유 금지 · 이 탭을 닫으면 자동 로그아웃.</p>
-        </div>
-        <div id="login-err"></div>
-        <button class="btn block deep" type="submit">로그인</button>
-      </form>
+      <div class="login-wrap">
+        <h1>관리자 로그인</h1>
+        <p class="muted login-lead">총학생회 운영진만 들어올 수 있어요. 로그인하면 학생들이 남긴 건의·질문을 보고 답변할 수 있습니다.</p>
+        <form id="login" class="card" novalidate>
+          <div class="field">
+            <label for="role">직책</label>
+            <select id="role" required>
+              <option value="">불러오는 중…</option>
+            </select>
+            <p class="hint">답변·수정 기록에 남는 이름이에요.</p>
+          </div>
+          <div class="field">
+            <label for="pw">관리자 비밀번호</label>
+            <div class="pw-row">
+              <input id="pw" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+              <button class="btn small ghost" id="pw-toggle" type="button" aria-pressed="false" aria-controls="pw">보기</button>
+            </div>
+            <p class="hint">비밀번호는 운영진끼리 1:1로만 전달 · 이 탭을 닫거나 6시간 동안 쓰지 않으면 자동 로그아웃.</p>
+          </div>
+          <div id="login-err"></div>
+          <button class="btn block deep" type="submit">로그인</button>
+        </form>
+      </div>
     </section>
 
     <section id="main-view" class="hidden">

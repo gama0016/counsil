@@ -89,13 +89,35 @@ const { createServer } = require('./dev-server');
     assert.match(await page.textContent('#err'), /1분 간격/);
 
     // 4) 운영진 화면: 로그인 → 이관(추천 부서 표시) → 요약·답변·게시
-    await page.goto(base + 'admin.html');
-    await page.fill('#key', 'wrong');
-    await page.click('#login button');
+    // 하단 '관리자 로그인' 링크 → 로그인 화면
+    await page.goto(base + 'index.html');
+    await page.click('.site-footer a.admin-link');
+    await page.waitForURL(/admin\.html/);
+    assert.strictEqual((await page.textContent('#login-view h1')).trim(), '관리자 로그인');
+    await page.waitForSelector('#role option[value=""]:has-text("직책 선택")', { state: 'attached' });
+    // 로그인 전에는 학생 글이 화면에 없음
+    assert.strictEqual(await page.locator('details.adm').count(), 0);
+    // 직책 미선택 → 안내
+    await page.fill('#pw', 'local-dev-password');
+    await page.click('#login button[type="submit"]');
+    assert.match(await page.textContent('#login-err'), /직책/);
+    // 틀린 비밀번호 → 거부
+    await page.selectOption('#role', '소통부장');
+    await page.fill('#pw', 'wrong-password');
+    await page.click('#login button[type="submit"]');
     await page.waitForSelector('#login-err .notice');
-    await page.fill('#key', 'local-admin-key-0000000000');
-    await page.click('#login button');
+    assert.match(await page.textContent('#login-err'), /맞지 않습니다/);
+    assert.ok(await page.isHidden('#main-view'));
+    // 보기 버튼
+    await page.click('#pw-toggle');
+    assert.strictEqual(await page.getAttribute('#pw', 'type'), 'text');
+    await page.fill('#pw', 'local-dev-password');
+    await page.click('#login button[type="submit"]');
     await page.waitForSelector('details.adm');
+    // 브라우저에는 비밀번호가 남지 않고 토큰만 보관
+    const stored = await page.evaluate(() => JSON.stringify(Object.assign({}, sessionStorage, localStorage)));
+    assert.ok(!stored.includes('local-dev-password'), '브라우저 저장소에 비밀번호 없음');
+    assert.match(await page.evaluate(() => sessionStorage.getItem('gh_admin_token') || ''), /^[0-9a-f]{64}$/);
     assert.ok((await page.textContent('#who')).includes('소통부장'));
     await page.click('details.adm summary');
     assert.ok((await page.textContent('details.adm .rec')).includes('복지부'), '분류별 추천 부서');
@@ -107,9 +129,13 @@ const { createServer } = require('./dev-server');
 
     // 복지부장으로 로그인 → 내 부서 필터 → 처리 결과 답변
     await page.click('#logout');
-    await page.fill('#key', 'local-admin-key-1111111111');
-    await page.click('#login button');
+    assert.strictEqual(await page.evaluate(() => sessionStorage.getItem('gh_admin_token')), null, '로그아웃 시 토큰 삭제');
+    assert.strictEqual(await page.inputValue('#role'), '소통부장', '마지막 직책 기억');
+    await page.selectOption('#role', '복지부장');
+    await page.fill('#pw', 'local-dev-password');
+    await page.click('#login button[type="submit"]');
     await page.waitForSelector('details.adm');
+    assert.ok((await page.textContent('#who')).includes('복지부장'));
     await page.selectOption('#f-dept', 'me');
     assert.strictEqual(await page.locator('details.adm').count(), 1, '내 부서 건만');
     await page.click('details.adm summary');

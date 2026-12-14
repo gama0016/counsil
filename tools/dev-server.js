@@ -2,7 +2,7 @@
 /*
  * 로컬 미리보기 서버: site/ 정적 파일 + /api(Code.gs를 메모리 시트로 실행)
  * 실행: node tools/dev-server.js [포트]   → http://localhost:8080
- * 관리자 키(로컬 전용): 소통부장 local-admin-key-0000000000 / 복지부장 local-admin-key-1111111111
+ * 관리자 비밀번호(로컬 미리보기 전용, 실제 비밀번호 아님): local-dev-password
  */
 process.env.TZ = 'Asia/Seoul';
 const http = require('http');
@@ -33,7 +33,7 @@ function seedNotices(ctx, services) {
 function createServer() {
   const { ctx, services } = loadGas();
   ctx.setup();
-  services._props.ADMIN_KEYS = JSON.stringify({ '소통부장': 'local-admin-key-0000000000', '복지부장': 'local-admin-key-1111111111' });
+  services._props.ADMIN_PASSWORD = 'local-dev-password'; // 로컬 전용. 실제 비밀번호는 Apps Script 스크립트 속성에만
   seedNotices(ctx, services);
 
   const server = http.createServer((req, res) => {
@@ -68,7 +68,7 @@ if (require.main === module) {
   const port = Number(process.argv[2] || 8080);
   const { server } = createServer();
   server.listen(port, () => {
-    console.log('http://localhost:' + port + '  (관리자 키 소통부장: local-admin-key-0000000000)');
+    console.log('http://localhost:' + port + '  (로컬 관리자 비밀번호: local-dev-password)');
   });
 }
 

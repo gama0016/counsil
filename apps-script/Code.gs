@@ -3,12 +3,13 @@
  *
  * - 저장소: 구글 시트 '사이트 대장' 탭(건의·질문 1건 1행), '공지' 탭(홍보부가 직접 작성)
  * - 공개 API: 접수(submit), 처리 현황(board), 접수번호 조회(lookup), 공지(notices)
- * - 관리자 API: 로그인·목록·수정(직책별 관리자 키 필요)
+ * - 관리자 API: 로그인·목록·수정(관리자 비밀번호로 로그인한 사람만)
  * - 처리 기준: 총학생회 운영 시스템 총괄 매뉴얼·소통부 업무 매뉴얼
  *     질문 48시간 안 답변 / 건의 접수 +3일 담당 부서 이관 → 이관 +7일 처리 계획 → 회신 +2일 학생 답변
  * - 개인정보: 이름·학번·IP·기기 정보 미수집(Apps Script는 IP를 전달받지 않음)
  *
- * 최초 1회: setup() 실행 → createAdminKeys() 실행 → 웹 앱 배포
+ * 최초 1회: setup() 실행 → 스크립트 속성 ADMIN_PASSWORD 저장 → checkAdminPassword() 실행 → 웹 앱 배포
+ * 관리자 비밀번호는 코드·저장소·사이트에 적지 않음(Apps Script '프로젝트 설정 → 스크립트 속성'에만 저장)
  * 자세한 순서: README.md '배포' 항목
  */
 
@@ -23,7 +24,7 @@ var CONFIG = {
   // 담당(이관) 부서 — 총괄 매뉴얼 1장 조직
   DEPARTMENTS: ['회장단', '운영부', '기획부', '총무부', '홍보부', '소통부', '대외협력부', '복지부'],
 
-  // 관리자 키 발급 단위 = 직책(사람이 바뀌어도 직책 키만 재발급). dept = '내 부서' 필터 기준
+  // 관리자 로그인 때 고르는 직책 → '최종 수정자' 기록·'내 부서' 필터 기준(비밀번호는 모두 같은 공용 1개)
   ADMINS: [
     { name: '회장',       dept: '회장단' },
     { name: '부회장',     dept: '회장단' },
@@ -65,7 +66,11 @@ var CONFIG = {
   ANSWER_DAYS: 2,               // 건의: 회신 +2일 안 학생 답변
   SUGGESTION_DAYS: 12,          // 건의 답변 기한 = 3 + 7 + 2
   BOARD_LIMIT: 200,
-  NOTICE_LIMIT: 50
+  NOTICE_LIMIT: 50,
+  ADMIN_PW_MIN: 8,              // 관리자 비밀번호 최소 길이(짧으면 로그인 막음)
+  ADMIN_FAIL_LIMIT: 10,         // 관리자 비밀번호 10회 틀리면 10분 잠금(무작위 대입 방지)
+  ADMIN_FAIL_WINDOW_S: 600,
+  ADMIN_SESSION_S: 21600        // 로그인 유지 6시간(마지막 사용 기준, Apps Script 캐시 최대값)
 };
 
 // 시트 열 정의(순서 = 시트 열 순서). 읽기는 머리글 이름 기준이라 열 순서가 바뀌어도 동작.
@@ -135,7 +140,10 @@ function handle_(action, p) {
       case 'notices':      return json_(apiNotices_(p));
       case 'lookup':       return json_(apiLookup_(p));
       case 'submit':       return json_(apiSubmit_(p));
-      case 'admin_login':  return json_(withAdmin_(p, function (a) { return { ok: true, name: a.name, dept: a.dept }; }));
+      case 'admin_roles':  return json_({ ok: true, roles: CONFIG.ADMINS.map(function (a) { return a.name; }) });
+      case 'admin_login':  return json_(apiAdminLogin_(p));
+      case 'admin_logout': return json_(apiAdminLogout_(p));
+      case 'admin_me':     return json_(withAdmin_(p, function (a) { return { ok: true, name: a.name, dept: a.dept }; }));
       case 'admin_list':   return json_(withAdmin_(p, function (a) { return apiAdminList_(a); }));
       case 'admin_update': return json_(withAdmin_(p, function (a) { return apiAdminUpdate_(a, p); }));
       default:             return json_({ ok: false, error: '알 수 없는 요청' });
@@ -334,26 +342,85 @@ function apiNotices_(p) {
 // ─────────────────────────────────────────────
 // 관리자 API
 // ─────────────────────────────────────────────
-// 관리자 키: 직책별 32자 무작위(추측 불가) → 실패 횟수 잠금 미적용(잠금 시 외부인이 운영진 접속을 막을 수 있음)
+// 관리자 인증
+// - 공용 비밀번호 1개: 스크립트 속성 ADMIN_PASSWORD(서버에서만 비교 → 사이트 JS·저장소에 비밀번호 없음)
+// - 로그인 성공 → 64자 무작위 세션 토큰 발급(서버 캐시 6시간, 사용할 때마다 연장). 브라우저는 토큰만 보관
+// - 10회 틀리면 10분간 로그인 잠금(학생 접수·조회에는 영향 없음)
+// - 비밀번호를 바꾸면 기존 로그인 전부 즉시 해제
+function adminPassword_() {
+  return String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD') || '').trim();
+}
+
+function digest_(s) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8);
+  return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+function sameText_(a, b) {
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function apiAdminLogin_(p) {
+  var stored = adminPassword_();
+  if (stored.length < CONFIG.ADMIN_PW_MIN) {
+    return { ok: false, error: '관리자 비밀번호가 아직 설정되지 않았습니다. 소통부에 문의해 주세요.' };
+  }
+  var role = CONFIG.ADMINS.filter(function (a) { return a.name === String(p.role || ''); })[0];
+  if (!role) return { ok: false, error: '직책을 선택해 주세요.' };
+
+  var cache = CacheService.getScriptCache();
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var fails = Number(cache.get('adm_fail') || 0);
+    if (fails >= CONFIG.ADMIN_FAIL_LIMIT) {
+      return { ok: false, locked: true, error: '비밀번호를 여러 번 틀려 로그인이 잠겼습니다. 10분 뒤 다시 시도해 주세요.' };
+    }
+    var input = String(p.password || '').trim();
+    if (!input || input.length > 200 || !sameText_(digest_(input), digest_(stored))) {
+      cache.put('adm_fail', String(fails + 1), CONFIG.ADMIN_FAIL_WINDOW_S);
+      var left = CONFIG.ADMIN_FAIL_LIMIT - fails - 1;
+      return { ok: false, error: '비밀번호가 맞지 않습니다.' + (left <= 3 ? ' (' + Math.max(left, 0) + '회 더 틀리면 10분 잠금)' : '') };
+    }
+  } finally {
+    lock.releaseLock();
+  }
+
+  var token = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').toLowerCase();
+  var session = { name: role.name, dept: role.dept, pv: digest_(stored).slice(0, 16) };
+  cache.put('adm_s:' + token, JSON.stringify(session), CONFIG.ADMIN_SESSION_S);
+  return { ok: true, token: token, name: role.name, dept: role.dept };
+}
+
+function apiAdminLogout_(p) {
+  var token = String(p.token || '');
+  if (/^[0-9a-f]{64}$/.test(token)) CacheService.getScriptCache().remove('adm_s:' + token);
+  return { ok: true };
+}
+
 function withAdmin_(p, fn) {
-  var admin = adminOf_(String(p.key || ''));
-  if (!admin) return { ok: false, error: '관리자 키 불일치', auth: false };
+  var admin = sessionOf_(String(p.token || ''));
+  if (!admin) return { ok: false, auth: false, error: '로그인 시간이 지났습니다. 다시 로그인해 주세요.' };
   return fn(admin);
 }
 
-function adminOf_(key) {
-  if (!key || key.length < 16) return null;
-  var raw = PropertiesService.getScriptProperties().getProperty('ADMIN_KEYS');
+function sessionOf_(token) {
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  var cache = CacheService.getScriptCache();
+  var raw = cache.get('adm_s:' + token);
   if (!raw) return null;
-  var map;
-  try { map = JSON.parse(raw); } catch (e) { return null; }
-  for (var name in map) {
-    if (map.hasOwnProperty(name) && map[name] === key) {
-      var def = CONFIG.ADMINS.filter(function (a) { return a.name === name; })[0];
-      return { name: name, dept: def ? def.dept : '' };
-    }
+  var s;
+  try { s = JSON.parse(raw); } catch (e) { return null; }
+  var stored = adminPassword_();
+  if (!stored || s.pv !== digest_(stored).slice(0, 16)) { // 비밀번호가 바뀌면 기존 로그인 무효
+    cache.remove('adm_s:' + token);
+    return null;
   }
-  return null;
+  cache.put('adm_s:' + token, raw, CONFIG.ADMIN_SESSION_S); // 사용할 때마다 6시간 연장
+  return { name: s.name, dept: s.dept };
 }
 
 function apiAdminList_(admin) {
@@ -702,26 +769,12 @@ function formatSheet_(sheet, cols) {
   });
 }
 
-/** 관리자 키 발급(CONFIG.ADMINS 직책별). 실행 후 '실행 로그'의 키를 각자에게 개별 전달. 재실행 시 기존 키 전부 무효 */
-function createAdminKeys() {
-  var map = {};
-  CONFIG.ADMINS.forEach(function (a) {
-    map[a.name] = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 32);
-  });
-  PropertiesService.getScriptProperties().setProperty('ADMIN_KEYS', JSON.stringify(map));
-  for (var name in map) Logger.log(name + ' : ' + map[name]);
-  Logger.log('키는 1:1 메신저로 개별 전달. 단톡·드라이브·저장소에 저장 금지');
-}
-
-/** 한 직책 키만 재발급(분실·유출·담당자 교체 시). 편집기에서 name 값 수정 후 실행 */
-function resetAdminKey() {
-  var name = '소통부장'; // ← 재발급 대상 직책(CONFIG.ADMINS의 name)
-  if (!CONFIG.ADMINS.some(function (a) { return a.name === name; })) throw new Error('CONFIG.ADMINS에 없는 직책: ' + name);
-  var props = PropertiesService.getScriptProperties();
-  var map = JSON.parse(props.getProperty('ADMIN_KEYS') || '{}');
-  map[name] = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 32);
-  props.setProperty('ADMIN_KEYS', JSON.stringify(map));
-  Logger.log(name + ' : ' + map[name]);
+/** 관리자 비밀번호 설정 확인(값은 로그에 남기지 않음). 스크립트 속성 ADMIN_PASSWORD 저장 후 실행 */
+function checkAdminPassword() {
+  var pw = adminPassword_();
+  if (!pw) throw new Error('스크립트 속성 ADMIN_PASSWORD가 없습니다. 프로젝트 설정(톱니바퀴) → 스크립트 속성에서 추가');
+  if (pw.length < CONFIG.ADMIN_PW_MIN) throw new Error('관리자 비밀번호가 너무 짧습니다(' + CONFIG.ADMIN_PW_MIN + '자 이상)');
+  Logger.log('관리자 비밀번호 설정됨(' + pw.length + '자). 비밀번호는 운영진에게 1:1로만 전달, 단톡·드라이브·저장소에 저장 금지');
 }
 
 /** 매일 자동 실행: 답변 후 14일 지난 건의 연락처 삭제 */

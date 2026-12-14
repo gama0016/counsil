@@ -101,6 +101,8 @@ main.wrap { padding-top: 20px; padding-bottom: 40px; }
 .site-footer .slogan { color: var(--red); font-weight: 700; font-size: 1rem; }
 .site-footer .links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
 .site-footer .links a { color: var(--text); }
+.site-footer .links a.admin-link { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; text-decoration: none; }
+.site-footer .links a.admin-link:hover { color: var(--ink); border-color: var(--ink); }
 
 /* ── 카드·섹션 ── */
 .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; margin-bottom: 16px; }

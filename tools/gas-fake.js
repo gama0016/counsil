@@ -114,7 +114,11 @@ function makeServices() {
     },
     Utilities: {
       formatDate: fmt,
-      getUuid: () => require('crypto').randomUUID()
+      getUuid: () => require('crypto').randomUUID(),
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      Charset: { UTF_8: 'utf8' },
+      // Apps Script처럼 -128~127 부호 있는 바이트 배열 반환
+      computeDigest: (alg, text, charset) => Array.from(require('crypto').createHash(alg).update(String(text), charset).digest()).map((b) => (b > 127 ? b - 256 : b))
     },
     ScriptApp: {
       getProjectTriggers: () => [],

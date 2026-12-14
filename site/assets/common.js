@@ -147,7 +147,9 @@
             '<a href="about.html#privacy">개인정보 안내</a>' +
             (S.INSTAGRAM ? '<a href="https://instagram.com/' + encodeURIComponent(S.INSTAGRAM) + '" rel="noopener">인스타그램</a>' : '') +
             (S.EMAIL ? '<a href="mailto:' + esc(S.EMAIL) + '">' + esc(S.EMAIL) + '</a>' : '') +
-            '<a href="admin.html" class="muted">운영진</a>' +
+            '<a href="admin.html" class="admin-link">' +
+              '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>' +
+              '관리자 로그인</a>' +
           '</p>' +
         '</div>';
     }

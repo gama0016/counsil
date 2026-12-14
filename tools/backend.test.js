@@ -4,19 +4,20 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { loadGas } = require('./gas-fake');
 
-const KEY = 'test-admin-key-0000000000';
+const PW = 'test-password-1234'; // 테스트 전용 값(실제 비밀번호는 스크립트 속성에만)
 
 function env() {
   const { ctx, services } = loadGas();
   ctx.setup();
-  services._props.ADMIN_KEYS = JSON.stringify({ '소통부장': KEY });
+  services._props.ADMIN_PASSWORD = PW;
   const post = (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).getContent());
+  const token = post({ action: 'admin_login', role: '소통부장', password: PW }).token;
   const get = (params) => JSON.parse(ctx.doGet({ parameter: params }).getContent());
   const submit = (over = {}) => post(Object.assign({
     action: 'submit', type: '건의', category: '복지', content: '도서관 앞 우산 대여를 늘려 주세요', contact: '', consent: 'Y', src: 'cafe', elapsed: 5000
   }, over));
   const sheet = () => services._sheets['사이트 대장'];
-  return { ctx, services, post, get, submit, sheet };
+  return { ctx, services, post, get, submit, sheet, token };
 }
 
 test('접수: 접수번호 YYMMDD-01부터 순서대로 발급', () => {
@@ -76,7 +77,7 @@ test('접수: 계열(선택) 기록', () => {
   const map = e.ctx.headerMap_(e.sheet());
   assert.strictEqual(e.sheet().rows[1][map.division - 1], '스마트원예계열');
   assert.strictEqual(e.sheet().rows[2][map.division - 1], '');
-  assert.strictEqual(e.post({ action: 'admin_list', key: KEY }).items[1].division, '스마트원예계열');
+  assert.strictEqual(e.post({ action: 'admin_list', token: e.token }).items[1].division, '스마트원예계열');
 });
 
 test('보드: 게시(Y)+요약+공개 동의가 모두 있어야 공개', () => {
@@ -86,12 +87,12 @@ test('보드: 게시(Y)+요약+공개 동의가 모두 있어야 공개', () => 
   assert.strictEqual(e.get({ action: 'board' }).items.length, 0);
 
   // 요약 없이 게시 시도 → 거부
-  let r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { publish: 'Y' } });
+  let r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { publish: 'Y' } });
   assert.strictEqual(r.ok, false);
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { publish: 'Y', summary: '우산 대여 확대 요청' } });
+  r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { publish: 'Y', summary: '우산 대여 확대 요청' } });
   assert.ok(r.ok, JSON.stringify(r));
   // 미동의 건 게시 시도 → 거부
-  r = e.post({ action: 'admin_update', key: KEY, id: b.id, fields: { publish: 'Y', summary: '요약' } });
+  r = e.post({ action: 'admin_update', token: e.token, id: b.id, fields: { publish: 'Y', summary: '요약' } });
   assert.strictEqual(r.ok, false);
 
   const board = e.get({ action: 'board' });
@@ -105,11 +106,11 @@ test('보드: 게시(Y)+요약+공개 동의가 모두 있어야 공개', () => 
 test('관리자: 부서 지정 시 이관·이관일 기록, 처리 중은 처리계획 회신일, 완료는 답변 필수', () => {
   const e = env();
   const a = e.submit();
-  let r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '이관' } });
+  let r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '이관' } });
   assert.strictEqual(r.ok, false, '부서 없이 이관 불가');
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { dept: '복지부' } });
+  r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { dept: '복지부' } });
   assert.ok(r.ok, JSON.stringify(r));
-  let list = e.post({ action: 'admin_list', key: KEY });
+  let list = e.post({ action: 'admin_list', token: e.token });
   let item = list.items[0];
   assert.strictEqual(item.status, '이관');
   assert.ok(item.transferredAt);
@@ -118,39 +119,113 @@ test('관리자: 부서 지정 시 이관·이관일 기록, 처리 중은 처�
   assert.strictEqual(list.dept, '소통부');
   assert.strictEqual(list.options.routing['복지'], '복지부');
 
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '처리 중' } });
+  r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '처리 중' } });
   assert.ok(r.ok);
-  assert.ok(e.post({ action: 'admin_list', key: KEY }).items[0].planAt);
+  assert.ok(e.post({ action: 'admin_list', token: e.token }).items[0].planAt);
 
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료' } });
+  r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '답변 완료' } });
   assert.strictEqual(r.ok, false);
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '반영 불가' } });
+  r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '반영 불가' } });
   assert.match(r.error, /사유/);
-  r = e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료', reply: '우산 20개 추가 구매 예정' } });
+  r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '답변 완료', reply: '우산 20개 추가 구매 예정' } });
   assert.ok(r.ok);
-  item = e.post({ action: 'admin_list', key: KEY }).items[0];
+  item = e.post({ action: 'admin_list', token: e.token }).items[0];
   assert.ok(item.repliedAt);
   assert.strictEqual(e.get({ action: 'board' }).stats.onTime, 1);
 
   // 다시 처리 중으로 되돌리면 답변일 비움
-  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '처리 중' } });
-  assert.strictEqual(e.post({ action: 'admin_list', key: KEY }).items[0].repliedAt, '');
+  e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '처리 중' } });
+  assert.strictEqual(e.post({ action: 'admin_list', token: e.token }).items[0].repliedAt, '');
 });
 
 test('관리자: 질문은 부서 이관 없이 바로 답변 가능', () => {
   const e = env();
   const q = e.submit({ type: '질문', category: '학사', content: '수강 정정 기간이 언제인가요?' });
-  const r = e.post({ action: 'admin_update', key: KEY, id: q.id, fields: { status: '답변 완료', reply: '3월 4일~8일입니다.' } });
+  const r = e.post({ action: 'admin_update', token: e.token, id: q.id, fields: { status: '답변 완료', reply: '3월 4일~8일입니다.' } });
   assert.ok(r.ok, JSON.stringify(r));
 });
 
-test('관리자: 잘못된 키 거부(반복 실패 후에도 정상 키는 접속 가능)', () => {
+test('관리자: 비밀번호 로그인 → 토큰으로만 목록·수정 가능', () => {
   const e = env();
-  const bad = e.post({ action: 'admin_list', key: 'wrong-key-wrong-key-123' });
-  assert.strictEqual(bad.ok, false);
-  assert.strictEqual(bad.auth, false);
-  for (let i = 0; i < 20; i++) e.post({ action: 'admin_login', key: 'wrong-key-wrong-key-123' });
-  assert.strictEqual(e.post({ action: 'admin_login', key: KEY }).name, '소통부장');
+  const a = e.submit();
+  // 토큰 없이·틀린 토큰으로는 학생 글 열람·답변 불가
+  for (const t of [undefined, '', 'x'.repeat(64), 'a'.repeat(64)]) {
+    const r = e.post({ action: 'admin_list', token: t });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.auth, false);
+    assert.strictEqual(r.items, undefined);
+  }
+  const u = e.post({ action: 'admin_update', id: a.id, fields: { status: '답변 완료', reply: '무단 답변' } });
+  assert.strictEqual(u.auth, false);
+  assert.strictEqual(e.sheet().rows[1][e.sheet().rows[0].indexOf('학생 답변')] || '', '');
+  // 예전 방식(key) 요청도 거부
+  assert.strictEqual(e.post({ action: 'admin_list', key: PW }).auth, false);
+
+  // 틀린 비밀번호·직책 누락
+  assert.strictEqual(e.post({ action: 'admin_login', role: '소통부장', password: 'wrong-password' }).ok, false);
+  assert.match(e.post({ action: 'admin_login', role: '', password: PW }).error, /직책/);
+  assert.match(e.post({ action: 'admin_login', role: '없는직책', password: PW }).error, /직책/);
+
+  // 정상 로그인: 토큰 발급 + 직책·부서
+  const ok = e.post({ action: 'admin_login', role: '복지부장', password: ' ' + PW + ' ' });
+  assert.ok(ok.ok, JSON.stringify(ok));
+  assert.match(ok.token, /^[0-9a-f]{64}$/);
+  assert.strictEqual(ok.name, '복지부장');
+  assert.strictEqual(ok.dept, '복지부');
+  assert.ok(!JSON.stringify(ok).includes(PW), '응답에 비밀번호 없음');
+  const list = e.post({ action: 'admin_list', token: ok.token });
+  assert.ok(list.ok);
+  assert.strictEqual(list.name, '복지부장');
+  assert.strictEqual(e.post({ action: 'admin_me', token: ok.token }).dept, '복지부');
+  // 수정자 기록 = 로그인 때 고른 직책
+  e.post({ action: 'admin_update', token: ok.token, id: a.id, fields: { status: '답변 완료', reply: '답변입니다' } });
+  assert.strictEqual(e.sheet().rows[1][e.sheet().rows[0].indexOf('최종 수정자')], '복지부장');
+
+  // 로그아웃 → 토큰 무효
+  assert.ok(e.post({ action: 'admin_logout', token: ok.token }).ok);
+  assert.strictEqual(e.post({ action: 'admin_list', token: ok.token }).auth, false);
+});
+
+test('관리자: 비밀번호 10회 틀리면 10분 잠금(맞는 비밀번호도), 학생 기능은 정상', () => {
+  const e = env();
+  let last;
+  for (let i = 0; i < 10; i++) last = e.post({ action: 'admin_login', role: '소통부장', password: 'wrong-' + i });
+  assert.match(last.error, /0회 더 틀리면/);
+  const locked = e.post({ action: 'admin_login', role: '소통부장', password: PW });
+  assert.strictEqual(locked.ok, false);
+  assert.strictEqual(locked.locked, true);
+  assert.ok(e.submit().ok, '잠금 중에도 학생 접수 가능');
+  // 이미 로그인한 운영진은 계속 사용 가능
+  assert.ok(e.post({ action: 'admin_list', token: e.token }).ok);
+  // 10분 뒤 잠금 해제
+  e.services._cache.get('adm_fail').exp = Date.now() - 1;
+  assert.ok(e.post({ action: 'admin_login', role: '소통부장', password: PW }).ok);
+});
+
+test('관리자: 비밀번호 변경 시 기존 로그인 해제, 미설정·짧은 비밀번호는 로그인 불가', () => {
+  const e = env();
+  assert.ok(e.post({ action: 'admin_list', token: e.token }).ok);
+  e.services._props.ADMIN_PASSWORD = 'new-password-5678';
+  assert.strictEqual(e.post({ action: 'admin_list', token: e.token }).auth, false);
+  assert.strictEqual(e.post({ action: 'admin_login', role: '소통부장', password: PW }).ok, false);
+  assert.ok(e.post({ action: 'admin_login', role: '소통부장', password: 'new-password-5678' }).ok);
+
+  e.services._props.ADMIN_PASSWORD = 'short';
+  assert.match(e.post({ action: 'admin_login', role: '소통부장', password: 'short' }).error, /설정되지 않았/);
+  delete e.services._props.ADMIN_PASSWORD;
+  assert.match(e.post({ action: 'admin_login', role: '소통부장', password: '' }).error, /설정되지 않았/);
+  assert.throws(() => e.ctx.checkAdminPassword(), /ADMIN_PASSWORD/);
+  e.services._props.ADMIN_PASSWORD = 'new-password-5678';
+  e.ctx.checkAdminPassword();
+  assert.ok(!e.services._logs.join('\n').includes('new-password-5678'), '로그에 비밀번호 없음');
+});
+
+test('관리자: 직책 목록 공개(비밀번호 없이), 비밀번호는 응답에 없음', () => {
+  const e = env();
+  const r = e.get({ action: 'admin_roles' });
+  assert.ok(r.ok);
+  assert.ok(r.roles.includes('소통부장'));
+  assert.ok(!JSON.stringify(r).includes(PW));
 });
 
 test('조회: 조회 코드 10회 실패 시 해당 건 잠금', () => {
@@ -163,7 +238,7 @@ test('조회: 조회 코드 10회 실패 시 해당 건 잠금', () => {
 test('조회: 비공개 건은 조회 코드 필요, 코드 일치 시 회신 확인', () => {
   const e = env();
   const a = e.submit({ consent: 'N' });
-  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료', reply: '답변입니다' } });
+  e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '답변 완료', reply: '답변입니다' } });
 
   assert.strictEqual(e.get({ action: 'lookup', id: a.id }).ok, false);
   assert.strictEqual(e.post({ action: 'lookup', id: a.id, code: 'ZZZZZ' }).ok, false);
@@ -178,8 +253,8 @@ test('연락처 자동 삭제: 답변 후 14일 경과 건만', () => {
   const e = env();
   const a = e.submit({ contact: 'kakao_id' });
   const b = e.submit({ content: '두 번째 건의 내용', contact: 'mail@x.com' });
-  e.post({ action: 'admin_update', key: KEY, id: a.id, fields: { status: '답변 완료', reply: '완료' } });
-  e.post({ action: 'admin_update', key: KEY, id: b.id, fields: { status: '답변 완료', reply: '완료' } });
+  e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '답변 완료', reply: '완료' } });
+  e.post({ action: 'admin_update', token: e.token, id: b.id, fields: { status: '답변 완료', reply: '완료' } });
   const map = e.ctx.headerMap_(e.sheet());
   e.sheet().rows[1][map.repliedAt - 1] = new Date(Date.now() - 15 * 86400000);
   e.ctx.purgeContacts();

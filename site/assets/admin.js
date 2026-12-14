@@ -1,8 +1,10 @@
-/* 운영진 화면: 로그인·목록·이관·상태 변경·답변 작성·공개 설정 */
+/* 관리자 화면: 비밀번호 로그인·목록·이관·상태 변경·답변 작성·공개 설정
+ * 비밀번호는 서버(Apps Script)에서만 확인. 브라우저에는 로그인 토큰만 이 탭 동안 보관 */
 (function () {
   var esc = GH.esc;
-  var KEY_STORE = 'gh_admin_key';
-  var key = '';
+  var TOKEN_STORE = 'gh_admin_token';
+  var ROLE_STORE = 'gh_admin_role'; // 마지막으로 고른 직책(비밀 아님, 다음 로그인 때 미리 선택)
+  var token = '';
   var me = '';
   var myDept = '';
   var data = null;
@@ -11,8 +13,15 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
-  function getKey() { try { return sessionStorage.getItem(KEY_STORE) || ''; } catch (e) { return key; } }
-  function setKey(k) { key = k; try { k ? sessionStorage.setItem(KEY_STORE, k) : sessionStorage.removeItem(KEY_STORE); } catch (e) { /* 무시 */ } }
+  function getToken() { try { return sessionStorage.getItem(TOKEN_STORE) || ''; } catch (e) { return token; } }
+  function setToken(t) { token = t; try { t ? sessionStorage.setItem(TOKEN_STORE, t) : sessionStorage.removeItem(TOKEN_STORE); } catch (e) { /* 무시 */ } }
+  function getRole() { try { return localStorage.getItem(ROLE_STORE) || ''; } catch (e) { return ''; } }
+  function setRole(r) { try { localStorage.setItem(ROLE_STORE, r); } catch (e) { /* 무시 */ } }
+  try { sessionStorage.removeItem('gh_admin_key'); } catch (e) { /* 예전 방식 정리 */ }
+
+  function loginError(msg) {
+    $('login-err').innerHTML = msg ? '<div class="notice error" role="alert">' + esc(msg) + '</div>' : '';
+  }
 
   function show(view) {
     $('login-view').classList.toggle('hidden', view !== 'login');
@@ -20,10 +29,13 @@
   }
 
   function call(action, body) {
-    return GH.apiPost(action, Object.assign({ key: key }, body || {}))
-      .catch(function () { return { ok: false, error: '네트워크 오류' }; })
+    return GH.apiPost(action, Object.assign({ token: token }, body || {}))
+      .catch(function () { return { ok: false, error: '네트워크 오류. 인터넷 연결을 확인해 주세요.' }; })
       .then(function (res) {
-        if (res && res.auth === false) { setKey(''); show('login'); }
+        if (res && res.auth === false) {
+          setToken(''); data = null; quick = '';
+          show('login'); loginError(res.error); loadRoles(); $('pw').focus();
+        }
         return res;
       });
   }
@@ -250,30 +262,66 @@
   // ── 시작 ──
   $('f-status').onchange = $('f-cat').onchange = $('f-dept').onchange = function () { quick = ''; render(); };
   $('refresh').onclick = load;
-  $('logout').onclick = function () { setKey(''); data = null; quick = ''; show('login'); };
+  $('logout').onclick = function () {
+    if (token) GH.apiPost('admin_logout', { token: token }).catch(function () { /* 무시 */ });
+    setToken(''); data = null; quick = '';
+    $('alist').innerHTML = '';
+    loginError(''); show('login'); loadRoles();
+  };
+
+  $('pw-toggle').onclick = function () {
+    var on = $('pw').type === 'password';
+    $('pw').type = on ? 'text' : 'password';
+    this.textContent = on ? '숨기기' : '보기';
+    this.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+
+  var rolesLoaded = false;
+  function loadRoles() {
+    if (rolesLoaded) return;
+    GH.apiGet('admin_roles').then(function (res) {
+      if (!res || !res.ok) throw new Error();
+      rolesLoaded = true;
+      var saved = getRole();
+      $('role').innerHTML = '<option value="">직책 선택</option>' + res.roles.map(function (r) {
+        return '<option' + (r === saved ? ' selected' : '') + '>' + esc(r) + '</option>';
+      }).join('');
+    }).catch(function () {
+      $('role').innerHTML = '<option value="">불러오지 못함 · 새로고침해 주세요</option>';
+    });
+  }
+
   $('login').onsubmit = function (e) {
     e.preventDefault();
-    key = $('key').value.trim();
-    $('login-err').innerHTML = '';
-    var btn = $('login').querySelector('button');
+    var role = $('role').value;
+    var pw = $('pw').value.trim();
+    loginError('');
+    if (!role) { loginError('직책을 선택해 주세요.'); GH.shake($('role')); $('role').focus(); return; }
+    if (!pw) { loginError('관리자 비밀번호를 입력해 주세요.'); GH.shake($('pw')); $('pw').focus(); return; }
+    var btn = $('login').querySelector('button[type="submit"]');
     GH.btnLoading(btn, true, '확인 중…');
-    call('admin_login').then(function (res) {
-      GH.btnLoading(btn, false);
-      if (!res.ok) {
-        $('login-err').innerHTML = '<div class="notice error">' + esc(res.error) + '</div>';
-        show('login'); GH.shake($('key'));
-        return;
-      }
-      setKey(key); $('key').value = '';
-      show('main'); load();
-    });
+    GH.apiPost('admin_login', { role: role, password: pw })
+      .catch(function () { return { ok: false, error: '네트워크 오류. 인터넷 연결을 확인해 주세요.' }; })
+      .then(function (res) {
+        GH.btnLoading(btn, false);
+        if (!res.ok || !res.token) {
+          loginError(res.error || '로그인하지 못했습니다.');
+          GH.shake($('pw')); $('pw').select();
+          return;
+        }
+        setToken(res.token); setRole(role);
+        $('pw').value = ''; $('pw').type = 'password';
+        $('pw-toggle').textContent = '보기'; $('pw-toggle').setAttribute('aria-pressed', 'false');
+        show('main'); load();
+      });
   };
 
   if (!GH.apiReady()) {
     show('login');
+    $('role').innerHTML = '<option value="">접수 서버 연결 전</option>';
     $('login').insertAdjacentHTML('beforebegin', GH.notReadyHtml());
     return;
   }
-  key = getKey();
-  if (key) { show('main'); load(); } else show('login');
+  token = getToken();
+  if (token) { show('main'); load(); } else { show('login'); loadRoles(); }
 })();
