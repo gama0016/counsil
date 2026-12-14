@@ -132,7 +132,7 @@ main.wrap { padding-top: 20px; padding-bottom: 40px; }
   }
 }
 @keyframes text-fill { to { background-position: 0 0; } }
-/* 첫 화면 카드: 접수가 적을 때 숫자 대신 약속 */
+/* 답변 약속(첫 화면 카드·내 접수 확인) */
 .hc-promise { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .hc-promise li { background: var(--bg); border-radius: 12px; padding: 14px 8px; text-align: center; }
 .hc-promise b { display: block; font-size: 1.5rem; color: var(--red); line-height: 1.2; }
@@ -317,13 +317,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--b
 .receipt .row { margin: 14px 0; }
 .receipt .actions { display: grid; gap: 8px; margin-top: 18px; }
 
-/* ── 현황 보드 ── */
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
-.stat { background: var(--card); border-radius: 12px; padding: 12px 8px; text-align: center; box-shadow: var(--shadow); }
-.stat b { display: block; color: var(--red); font-size: 1.5rem; line-height: 1.2; font-weight: 800; }
-.stat span { font-size: .8rem; }
-.stat-bar { display: block; height: 6px; border-radius: 3px; background: var(--blue-bg); margin: 8px 6px 2px; overflow: hidden; }
-.stat-bar i { display: block; height: 100%; width: var(--p, 0); border-radius: 3px; background: var(--blue); transform-origin: left center; animation: step-fill .9s .15s cubic-bezier(.4, 0, .2, 1) both; }
+/* ── 접수 조회 카드 ── */
 .filters { display: flex; gap: 8px; margin-bottom: 12px; }
 .filters select { min-height: 42px; padding: 8px 10px; font-size: .9rem; }
 
@@ -336,7 +330,6 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--b
 .badge.soon { background: var(--soon-bg); color: var(--soon); }
 .badge.ok { background: var(--ok-bg); color: var(--ink); }
 .badge.done { background: var(--blue-ink); color: #fff; }
-.item-summary { color: var(--text); margin: 4px 0 10px; white-space: pre-wrap; }
 .item-reply { background: var(--bg); border-left: 4px solid var(--blue); border-radius: 8px; padding: 10px 12px; margin-top: 10px; white-space: pre-wrap; font-size: .95rem; }
 .item-reply b { display: block; color: var(--ink); font-size: .8rem; margin-bottom: 2px; }
 .item-meta { font-size: .8rem; color: var(--muted); margin-top: 8px; }
@@ -469,9 +462,8 @@ ul.rules li { margin-bottom: 6px; }
   }
 }
 
-/* 첫 화면 오른쪽 처리 현황 카드(넓은 화면 전용) */
+/* 첫 화면 오른쪽 답변 약속 카드(넓은 화면 전용) */
 .hero-card { display: none; }
-.hc-ready { font-size: .9rem; color: var(--muted); padding: 12px 0; }
 
 /* 카드 살짝 떠오르기: 마우스를 쓰는 기기만 */
 @media (hover: hover) and (pointer: fine) {
@@ -528,12 +520,6 @@ ul.rules li { margin-bottom: 6px; }
   .hc-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
   .hc-head h2 { font-size: 1.05rem; margin: 0; }
   .hc-head a { font-size: .85rem; }
-  .hc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .hero-card .stat { box-shadow: none; background: var(--bg); padding: 12px 6px; }
-  .hero-card .stat .skel { margin: 6px auto; }
-  .hero-card .stat-rate { margin-top: 8px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 12px; text-align: left; padding: 12px 14px; }
-  .hero-card .stat-rate b { grid-row: span 2; font-size: 1.6rem; }
-  .hero-card .stat-rate .stat-bar { margin: 0; }
   .hc-flow { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
   .hc-flow li { position: relative; font-size: .8rem; }
   .hc-flow li b { display: block; color: var(--ink); font-size: .85rem; }
@@ -551,11 +537,6 @@ ul.rules li { margin-bottom: 6px; }
   .bento .b-notices > #recent-notices > .card { flex: 1; margin-bottom: 0; }
   .bento .b-lookup > form { flex: 1; margin-bottom: 0; }
   .bento { margin-top: 8px; }
-  .b-recent .stats { display: none; } /* 첫 화면 카드에 같은 숫자 표시 */
-  .b-recent #recent { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-  .b-recent #recent > .item, .b-recent #recent > .skeleton .skel-card { margin: 0; }
-  .b-recent #recent > .skeleton { display: contents; }
-  .b-recent #recent > .card.empty, .b-recent #recent > .notice { grid-column: 1 / -1; }
   .b-lookup .lookup-form { grid-template-columns: 1fr; }
 
   .depts { gap: 16px; }

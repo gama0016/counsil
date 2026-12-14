@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * 전 과정 점검(브라우저 자동 실행): 접수 → 관리자 처리 → 공개 → 조회
+ * 전 과정 점검(브라우저 자동 실행): 접수 → 관리자 처리 → 본인 조회(공개 보드 없음)
  * 실행: node tools/e2e.js [스크린샷 저장 폴더]
  */
 process.env.TZ = 'Asia/Seoul';
@@ -78,6 +78,8 @@ const { createServer } = require('./dev-server');
     assert.strictEqual(row[headers.indexOf('계열(선택)')], '스마트원예계열');
     assert.strictEqual(row[headers.indexOf('분류')], '복지');
     assert.ok(!headers.some((h) => /IP|이름|학번/.test(h)));
+    assert.strictEqual(row[headers.indexOf('공개 동의')] || '', '', '공개 동의 미수집');
+    assert.strictEqual(await page.locator('#done-view').evaluate((d) => /처리 현황/.test(d.textContent)), false);
 
     // 3) 연속 접수 1분 제한
     await page.goto(base + 'submit.html?type=질문');
@@ -88,7 +90,7 @@ const { createServer } = require('./dev-server');
     await page.waitForSelector('#err .notice');
     assert.match(await page.textContent('#err'), /1분 간격/);
 
-    // 4) 운영진 화면: 로그인 → 이관(추천 부서 표시) → 요약·답변·게시
+    // 4) 운영진 화면: 로그인 → 이관(추천 부서 표시) → 답변
     // 하단 '관리자 로그인' 링크 → 로그인 화면
     await page.goto(base + 'index.html');
     await page.click('.site-footer a.admin-link');
@@ -164,11 +166,10 @@ const { createServer } = require('./dev-server');
     assert.strictEqual(await page.locator('.ib-row').count(), 1, '내 부서 건만');
     await page.click('.ib-row');
     await page.waitForSelector('#r-form');
-    await page.fill('#r-sum', '도서관 앞 우산 대여 확대 요청');
+    assert.strictEqual(await page.locator('#r-sum, #r-form input[name="publish"]').count(), 0, '공개 요약·게시 칸 없음');
     await page.fill('#r-reply', '우산 20개를 추가 구매해 3월 11일부터 대여합니다.');
     await page.click('[data-st="답변 완료"]');
     assert.strictEqual(await page.inputValue('#r-form input[name="status"]'), '답변 완료');
-    await page.check('#r-form input[name="publish"]');
     // 저장 안 하고 목록으로 → 확인 창(취소하면 그대로)
     page.once('dialog', (d) => d.dismiss());
     await page.click('[data-act="back"]');
@@ -182,27 +183,45 @@ const { createServer } = require('./dev-server');
     assert.strictEqual(row[headers.indexOf('최종 수정자')], '복지부장');
     assert.ok(row[headers.indexOf('처리계획 회신일')] === '' || row[headers.indexOf('처리계획 회신일')] === undefined, '처리 중 미경유');
 
-    // 5) 공개 보드에 요약·회신 표시, 원문 미표시
+    // 5) 공개 보드 없음: 첫 화면에 처리 현황 목록·숫자 없음, 메뉴는 '내 접수 확인'
+    await page.goto(base + 'index.html');
+    await page.waitForSelector('#recent-notices .notice-list');
+    assert.strictEqual(await page.locator('#recent, #hero-stats, .stats, .stat').count(), 0, '첫 화면 현황 숫자·목록 없음');
+    const homeText = await page.textContent('body');
+    assert.ok(!homeText.includes('처리 현황'), '첫 화면에 처리 현황 문구 없음');
+    assert.ok(!homeText.includes('도서관 앞 우산'), '다른 학생 글 미노출');
+    assert.strictEqual((await page.getAttribute('.nav a[href="board.html"]', 'aria-label')), '내 접수 확인');
+
     await page.goto(base + 'board.html');
-    await page.waitForSelector('#list .item');
-    const text = await page.textContent('#list');
-    assert.ok(text.includes('도서관 앞 우산 대여 확대 요청'));
-    assert.ok(text.includes('3월 11일부터 대여'));
-    assert.ok(text.includes('담당 복지부'));
-    assert.ok(!text.includes('비 오는 날마다'), '원문 비공개');
-    assert.ok(!text.includes('스마트원예계열'), '계열 비공개');
+    await page.waitForSelector('#lookup');
+    assert.strictEqual(await page.locator('#list, #stats, #f-cat, #f-status').count(), 0, '공개 목록·통계·필터 없음');
+    assert.ok(!(await page.textContent('main')).includes('도서관 앞 우산'), '목록 미노출');
     assert.ok((await page.textContent('#mine')).includes(id), '이 기기 접수 목록');
-    await page.waitForTimeout(900); // 숫자 롤링 완료
-    assert.strictEqual((await page.textContent('#stats .stat b')).trim(), '1', '숫자 롤링 최종값');
-    assert.strictEqual(await page.locator('#list .steps li.on').count(), 4, '단계 표시 4단계');
-    await snap('5-board');
+    // 조회 코드 없이 조회 불가(입력 필수)
+    await page.fill('#l-id', id);
+    await page.click('#lookup button[type="submit"]');
+    assert.strictEqual(await page.locator('#lookup-result .item').count(), 0, '코드 없이 결과 없음');
+    // 백엔드도 코드 없는 조회 거부
+    const noCode = await page.evaluate((x) => GH.apiGet('lookup', { id: x }), id);
+    assert.strictEqual(noCode.ok, false);
+    const board = await page.evaluate(() => GH.apiGet('board'));
+    assert.strictEqual(board.ok, false, 'board API 없음');
+    await snap('5-lookup');
 
     // 6) 접수번호 + 조회 코드로 조회
     await page.fill('#l-id', id);
     await page.fill('#l-code', code);
     await page.click('#lookup button[type="submit"]');
     await page.waitForSelector('#lookup-result .item');
-    assert.ok((await page.textContent('#lookup-result')).includes('답변 완료'));
+    const res = await page.textContent('#lookup-result');
+    assert.ok(res.includes('답변 완료'));
+    assert.ok(res.includes('3월 11일부터 대여'), '본인에게 답변 표시');
+    assert.ok(res.includes('담당 복지부'));
+    assert.ok(!res.includes('비 오는 날마다'), '원문 미표시');
+    assert.ok(!res.includes('스마트원예계열'), '계열 미표시');
+    assert.strictEqual(await page.locator('#lookup-result .steps li.on').count(), 4, '단계 표시 4단계');
+    assert.strictEqual(await page.evaluate(() => location.search), '', '주소에 조회 코드 없음');
+    await snap('6-lookup-result');
 
     // 8) 나머지 화면 오류 없이 열림 + 가로 스크롤 없음
     // 7) 공지 페이지: 고정 글 먼저, 해시로 해당 글 펼침, 위험 링크 없음
@@ -226,7 +245,7 @@ const { createServer } = require('./dev-server');
     }
 
     assert.deepStrictEqual(errors, [], '스크립트 오류 없음');
-    console.log('E2E 통과: 접수 ' + id + ' → 관리자 처리 → 공개 → 조회');
+    console.log('E2E 통과: 접수 ' + id + ' → 관리자 처리 → 본인 조회(공개 보드 없음)');
   } catch (e) {
     console.error('E2E 실패:', e.message);
     if (shots) await snap('error');

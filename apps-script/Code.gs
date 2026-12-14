@@ -2,7 +2,8 @@
  * 연암대학교 총학생회 홈페이지 — Apps Script 백엔드
  *
  * - 저장소: 구글 시트 '사이트 대장' 탭(건의·질문 1건 1행), '공지' 탭(홍보부가 직접 작성)
- * - 공개 API: 접수(submit), 처리 현황(board), 접수번호 조회(lookup), 공지(notices)
+ * - 공개 API: 접수(submit), 접수번호 조회(lookup, 조회 코드 필수·본인만), 공지(notices)
+ * - 처리 현황 공개 보드 없음: 접수 건·통계는 학생에게 공개하지 않음(본인 조회만)
  * - 관리자 API: 로그인·목록·수정(관리자 비밀번호로 로그인한 사람만)
  * - 처리 기준: 총학생회 운영 시스템 총괄 매뉴얼·소통부 업무 매뉴얼
  *     질문 48시간 안 답변 / 건의 접수 +3일 담당 부서 이관 → 이관 +7일 처리 계획 → 회신 +2일 학생 답변
@@ -51,7 +52,6 @@ var CONFIG = {
   CONTENT_MIN: 5,
   CONTENT_MAX: 2000,
   CONTACT_MAX: 100,
-  SUMMARY_MAX: 300,
   REPLY_MAX: 2000,
   MIN_FILL_MS: 3000,            // 화면 표시 후 3초 이내 제출 = 자동 제출로 판단
   GLOBAL_LIMIT: 40,             // 전체 접수 10분당 최대 40건(도배 방지)
@@ -65,13 +65,13 @@ var CONFIG = {
   PLAN_DAYS: 7,                 // 건의: 이관 +7일 안 처리 계획 회신
   ANSWER_DAYS: 2,               // 건의: 회신 +2일 안 학생 답변
   SUGGESTION_DAYS: 12,          // 건의 답변 기한 = 3 + 7 + 2
-  BOARD_LIMIT: 200,
   NOTICE_LIMIT: 50,
   ADMIN_PW_MIN: 8,              // 관리자 비밀번호 최소 길이(짧으면 로그인 막음)
   ADMIN_SESSION_S: 21600        // 로그인 유지 6시간(마지막 사용 기준, Apps Script 캐시 최대값)
 };
 
 // 시트 열 정의(순서 = 시트 열 순서). 읽기는 머리글 이름 기준이라 열 순서가 바뀌어도 동작.
+// setup()은 이 순서로 서식·검증을 걸기 때문에 쓰지 않는 열도 지우지 않음
 var COLUMNS = [
   { key: 'id',            header: '접수번호',            text: true,  width: 90 },
   { key: 'createdAt',     header: '접수일시',            date: true,  width: 130 },
@@ -81,17 +81,17 @@ var COLUMNS = [
   { key: 'src',           header: '유입 경로',           text: true,  width: 80 },
   { key: 'content',       header: '내용(원문·비공개)',   text: true,  width: 320 },
   { key: 'contact',       header: '연락처(선택·비공개)', text: true,  width: 130 },
-  { key: 'consent',       header: '공개 동의',                        width: 70 },
+  { key: 'consent',       header: '공개 동의',                        width: 70 }, // 사용 안 함(현황 보드 삭제). 기존 시트 열 위치 유지용
   { key: 'status',        header: '상태',                             width: 80 },
   { key: 'dept',          header: '이관 부서',                        width: 90 },
   { key: 'transferredAt', header: '이관일',              day: true,   width: 90 },
   { key: 'planAt',        header: '처리계획 회신일',     day: true,   width: 110 },
   { key: 'forwardTo',     header: '학교·외부 전달처',    text: true,  width: 110 },
   { key: 'dueAt',         header: '답변 기한',           date: true,  width: 130 },
-  { key: 'summary',       header: '공개 요약',           text: true,  width: 240 },
+  { key: 'summary',       header: '공개 요약',           text: true,  width: 240 }, // 사용 안 함(현황 보드 삭제). 기존 시트 열 위치 유지용
   { key: 'reply',         header: '학생 답변',           text: true,  width: 280 },
   { key: 'repliedAt',     header: '답변일',              date: true,  width: 130 },
-  { key: 'publish',       header: '게시(Y/N)',                        width: 70 },
+  { key: 'publish',       header: '게시(Y/N)',                        width: 70 }, // 사용 안 함(현황 보드 삭제). 기존 시트 열 위치 유지용
   { key: 'flags',         header: '자동 검토 표시',      text: true,  width: 140 },
   { key: 'note',          header: '비고(내부)',          text: true,  width: 160 },
   { key: 'code',          header: '조회 코드',           text: true,  width: 80 },
@@ -134,7 +134,6 @@ function handle_(action, p) {
   try {
     switch (action) {
       case 'ping':         return json_({ ok: true, now: iso_(new Date()) });
-      case 'board':        return json_(apiBoard_());
       case 'notices':      return json_(apiNotices_(p));
       case 'lookup':       return json_(apiLookup_(p));
       case 'submit':       return json_(apiSubmit_(p));
@@ -172,7 +171,6 @@ function apiSubmit_(p) {
   var division = String(p.division || '');
   var content = cleanText_(p.content, CONFIG.CONTENT_MAX + 1);
   var contact = cleanText_(p.contact, CONFIG.CONTACT_MAX + 1).replace(/\n/g, ' ');
-  var consent = p.consent === true || p.consent === 'Y' ? 'Y' : 'N';
   var src = String(p.src || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20) || 'direct';
 
   if (CONFIG.TYPES.indexOf(type) < 0) return { ok: false, error: '유형을 선택해 주세요.' };
@@ -185,7 +183,7 @@ function apiSubmit_(p) {
   // 3) 도배 방지: 전체 접수량 제한 + 같은 내용 재접수 차단
   var cache = CacheService.getScriptCache();
   var dupKey = 'dup:' + hash_(type + '|' + content);
-  if (cache.get(dupKey)) return { ok: false, error: '같은 내용이 이미 접수됨. 접수번호로 처리 현황을 확인해 주세요.' };
+  if (cache.get(dupKey)) return { ok: false, error: '같은 내용이 이미 접수됨. 내 접수 확인에서 접수번호로 처리 상태를 확인해 주세요.' };
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -208,7 +206,6 @@ function apiSubmit_(p) {
       src: src,
       content: content,
       contact: contact,
-      consent: consent,
       status: '접수',
       dueAt: computeDue_(type, now),
       publish: 'N',
@@ -228,29 +225,6 @@ function apiSubmit_(p) {
 
 function isDone_(status) { return CONFIG.DONE.indexOf(status) >= 0; }
 
-function apiBoard_() {
-  var rows = readRows_(getSheet_());
-  var now = Date.now();
-  var stats = { total: rows.length, replied: 0, open: 0, overdue: 0, onTime: 0 };
-  var items = [];
-
-  rows.forEach(function (r) {
-    var due = r.dueAt instanceof Date ? r.dueAt.getTime() : 0;
-    if (isDone_(r.status)) {
-      stats.replied++;
-      var repliedAt = r.repliedAt instanceof Date ? r.repliedAt.getTime() : 0;
-      if (due && repliedAt && repliedAt <= due) stats.onTime++;
-    } else {
-      stats.open++;
-      if (due && due < now) stats.overdue++;
-    }
-    if (isPublic_(r)) items.push(publicView_(r));
-  });
-
-  items.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
-  return { ok: true, stats: stats, items: items.slice(0, CONFIG.BOARD_LIMIT), now: iso_(new Date()) };
-}
-
 function apiLookup_(p) {
   var id = String(p.id || '').trim();
   var code = String(p.code || '').trim().toUpperCase();
@@ -265,36 +239,23 @@ function apiLookup_(p) {
   for (var i = 0; i < rows.length; i++) if (rows[i].id === id) { r = rows[i]; break; }
   if (!r) return { ok: false, error: '해당 접수번호 없음' };
 
-  if (code) {
-    if (fails >= CONFIG.LOOKUP_FAIL_LIMIT) return { ok: false, error: '조회 시도 초과. 10분 후 다시 시도해 주세요.' };
-    if (code === String(r.code)) {
-      // 조회 코드 일치: 본인 확인 → 게시 여부와 관계없이 상태·답변 확인 가능(원문·연락처는 미반환)
-      var v = publicView_(r);
-      v.owner = true;
-      v.summary = isPublic_(r) ? v.summary : '';
-      v.reply = r.reply ? String(r.reply) : '';
-      return { ok: true, item: v };
-    }
+  // 조회 코드 필수: 본인만 상태·답변 확인(원문·연락처는 미반환)
+  if (!code) return { ok: false, error: '접수 시 받은 조회 코드를 함께 입력해 주세요.' };
+  if (fails >= CONFIG.LOOKUP_FAIL_LIMIT) return { ok: false, error: '조회 시도 초과. 10분 후 다시 시도해 주세요.' };
+  if (code !== String(r.code)) {
     cache.put(failKey, String(fails + 1), CONFIG.LOOKUP_FAIL_WINDOW_S);
     return { ok: false, error: '조회 코드 불일치' };
   }
-
-  if (isPublic_(r)) return { ok: true, item: publicView_(r) };
-  return { ok: false, error: '비공개 건. 접수 시 받은 조회 코드를 함께 입력해 주세요.' };
+  return { ok: true, item: ownerView_(r) };
 }
 
-function isPublic_(r) {
-  return r.publish === 'Y' && r.consent === 'Y' && String(r.summary || '').trim() !== '';
-}
-
-function publicView_(r) {
+function ownerView_(r) {
   return {
     id: r.id,
     type: r.type,
     category: r.category,
     status: r.status,
     dept: String(r.dept || ''),
-    summary: String(r.summary || ''),
     reply: String(r.reply || ''),
     createdAt: iso_(r.createdAt),
     dueAt: iso_(r.dueAt),
@@ -417,12 +378,12 @@ function apiAdminList_(admin) {
     return {
       id: r.id, createdAt: iso_(r.createdAt), type: r.type, category: r.category,
       division: String(r.division || ''), src: r.src,
-      content: String(r.content || ''), contact: String(r.contact || ''), consent: r.consent,
+      content: String(r.content || ''), contact: String(r.contact || ''),
       status: r.status, dept: String(r.dept || ''),
       transferredAt: iso_(r.transferredAt), planAt: iso_(r.planAt),
       forwardTo: String(r.forwardTo || ''),
-      dueAt: iso_(r.dueAt), summary: String(r.summary || ''),
-      reply: String(r.reply || ''), repliedAt: iso_(r.repliedAt), publish: r.publish,
+      dueAt: iso_(r.dueAt),
+      reply: String(r.reply || ''), repliedAt: iso_(r.repliedAt),
       flags: String(r.flags || ''), note: String(r.note || ''),
       updatedBy: r.updatedBy, updatedAt: iso_(r.updatedAt),
       // 단계별 기한(계산값): 이관 = 접수 +3일, 처리 계획 회신 = 이관 +7일
@@ -478,16 +439,11 @@ function apiAdminUpdate_(admin, p) {
       next[dk] = d;
     }
     if (f.forwardTo !== undefined) next.forwardTo = cleanText_(f.forwardTo, 100);
-    if (f.summary !== undefined) {
-      next.summary = cleanText_(f.summary, CONFIG.SUMMARY_MAX + 1);
-      if (next.summary.length > CONFIG.SUMMARY_MAX) return { ok: false, error: '요약은 ' + CONFIG.SUMMARY_MAX + '자 이하' };
-    }
     if (f.reply !== undefined) {
       next.reply = cleanText_(f.reply, CONFIG.REPLY_MAX + 1);
       if (next.reply.length > CONFIG.REPLY_MAX) return { ok: false, error: '답변은 ' + CONFIG.REPLY_MAX + '자 이하' };
     }
     if (f.note !== undefined) next.note = cleanText_(f.note, 500);
-    if (f.publish !== undefined) next.publish = f.publish === 'Y' ? 'Y' : 'N';
     if (f.clearContact === true) next.contact = '';
 
     var merged = {};
@@ -500,10 +456,6 @@ function apiAdminUpdate_(admin, p) {
     }
     if (isDone_(merged.status) && !String(merged.reply || '').trim()) {
       return { ok: false, error: merged.status === '반영 불가' ? '반영 불가도 사유를 학생 답변에 작성 필요' : '답변 완료 전 학생 답변 작성 필요' };
-    }
-    if (merged.publish === 'Y') {
-      if (merged.consent !== 'Y') return { ok: false, error: '건의자가 공개에 동의하지 않은 건. 게시 불가' };
-      if (!String(merged.summary || '').trim()) return { ok: false, error: '게시 전 공개 요약 작성 필요' };
     }
     // 날짜 자동 기록(직접 입력한 값이 있으면 그 값 유지)
     if (merged.dept && merged.status !== '접수' && !(merged.transferredAt instanceof Date)) next.transferredAt = today;

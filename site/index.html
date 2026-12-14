@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>연암대학교 총학생회</title>
-  <meta name="description" content="연암대학교 총학생회 홈페이지. 공지사항, 익명 건의·질문, 처리 현황을 한곳에서 확인하세요.">
+  <meta name="description" content="연암대학교 총학생회 홈페이지. 공지사항 확인과 익명 건의·질문을 한곳에서 할 수 있습니다.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="연암대학교 총학생회 억전">
   <meta property="og:locale" content="ko_KR">
@@ -38,10 +38,14 @@
         <a class="secondary" href="submit.html?type=질문">질문하기<small>궁금한 것</small></a>
       </div>
       </div>
-      <!-- 넓은 화면 전용: 처리 현황 요약(좌우 분할 히어로의 오른쪽) -->
+      <!-- 넓은 화면 전용: 답변 약속·처리 단계(좌우 분할 히어로의 오른쪽) -->
       <aside class="hero-card" aria-labelledby="hc-title">
-        <div class="hc-head"><h2 id="hc-title">처리 현황</h2><a href="board.html">전체 보기</a></div>
-        <div id="hero-stats"></div>
+        <div class="hc-head"><h2 id="hc-title">답변 약속</h2></div>
+        <ul class="hc-promise">
+          <li><b>48시간</b><span>질문 답변</span></li>
+          <li><b>12일</b><span>건의 답변</span></li>
+          <li><b>익명</b><span>이름·학번 없이</span></li>
+        </ul>
         <ol class="hc-flow" aria-label="건의 처리 단계">
           <li><b>접수</b><span>즉시</span></li>
           <li><b>이관</b><span>3일 안</span></li>
@@ -65,7 +69,6 @@
     <section class="section b-lookup" data-reveal>
       <div class="section-head">
         <h2>내 접수 확인</h2>
-        <a href="board.html">처리 현황 전체</a>
       </div>
       <form class="card lookup-form" action="board.html" method="get">
         <div>
@@ -74,19 +77,11 @@
         </div>
         <div>
           <label for="q-code">조회 코드</label>
-          <input id="q-code" name="code" type="text" placeholder="BCDFG" autocomplete="off" autocapitalize="characters">
+          <input id="q-code" name="code" type="text" placeholder="BCDFG" autocomplete="off" autocapitalize="characters" required>
         </div>
         <button class="btn deep" type="submit">처리 상태 보기</button>
         <div id="home-mine" class="mine"></div>
       </form>
-    </section>
-
-    <section class="section b-full b-recent" data-reveal>
-      <div class="section-head">
-        <h2>최근 처리 현황</h2>
-        <a href="board.html">더 보기</a>
-      </div>
-      <div id="recent"><div class="empty">불러오는 중…</div></div>
     </section>
     </div>
   </main>
@@ -95,7 +90,6 @@
 
   <script src="assets/config.js"></script>
   <script src="assets/common.js"></script>
-  <script src="assets/board.js"></script>
   <script src="assets/notices.js"></script>
   <script>
     if (window.SITE.TERM_NAME) document.getElementById('hero-eyebrow').textContent = GH.orgLabel();
@@ -106,8 +100,6 @@
       }).join('');
     }
     GHNotices.renderRecent(document.getElementById('recent-notices'), 3);
-    GHBoard.renderRecent(document.getElementById('recent'), 3);
-    GHBoard.renderHeroStats(document.getElementById('hero-stats'));
     GH.mineLinks(document.getElementById('home-mine'));
     GH.banner();
   </script>

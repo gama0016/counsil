@@ -5,7 +5,7 @@
  */
 window.SITE = {
   // Apps Script 웹 앱 URL(배포 후 받은 https://script.google.com/macros/s/…/exec)
-  // 비워 두면 접수·현황·공지 기능이 '준비 중'으로 표시
+  // 비워 두면 접수·조회·공지 기능이 '준비 중'으로 표시
   API_URL: 'https://script.google.com/macros/s/AKfycbz3nnMLLkOjNo-me4FMdh8MmuIDayDjwmLjQW0Em2hybXAwWku98gQmjQkhOJSBN5fiiQ/exec',
 
   // 사이트 공개 주소(QR 생성 기준). 끝에 / 포함
@@ -27,9 +27,6 @@ window.SITE = {
     linkText: '건의·질문 남기기',
     link: 'submit.html'
   },
-
-  // 첫 화면 처리 현황 숫자를 보여 줄 최소 접수 건수. 이보다 적으면 숫자 대신 약속(48시간·12일·익명) 표시
-  STATS_MIN: 5,
 
   // 공식 인스타그램 계정(예: 'yonam_council'). 비워 두면 링크 미표시
   INSTAGRAM: '',

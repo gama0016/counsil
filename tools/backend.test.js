@@ -14,7 +14,7 @@ function env() {
   const token = post({ action: 'admin_login', role: '소통부장', password: PW }).token;
   const get = (params) => JSON.parse(ctx.doGet({ parameter: params }).getContent());
   const submit = (over = {}) => post(Object.assign({
-    action: 'submit', type: '건의', category: '복지', content: '도서관 앞 우산 대여를 늘려 주세요', contact: '', consent: 'Y', src: 'cafe', elapsed: 5000
+    action: 'submit', type: '건의', category: '복지', content: '도서관 앞 우산 대여를 늘려 주세요', contact: '', src: 'cafe', elapsed: 5000
   }, over));
   const sheet = () => services._sheets['사이트 대장'];
   return { ctx, services, post, get, submit, sheet, token };
@@ -80,27 +80,24 @@ test('접수: 계열(선택) 기록', () => {
   assert.strictEqual(e.post({ action: 'admin_list', token: e.token }).items[1].division, '스마트원예계열');
 });
 
-test('보드: 게시(Y)+요약+공개 동의가 모두 있어야 공개', () => {
+test('공개 보드 없음: board 요청 거부, 관리자 게시 필드 무시', () => {
   const e = env();
   const a = e.submit();
-  const b = e.submit({ content: '공개 미동의 건입니다', consent: 'N' });
-  assert.strictEqual(e.get({ action: 'board' }).items.length, 0);
-
-  // 요약 없이 게시 시도 → 거부
-  let r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { publish: 'Y' } });
-  assert.strictEqual(r.ok, false);
-  r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { publish: 'Y', summary: '우산 대여 확대 요청' } });
-  assert.ok(r.ok, JSON.stringify(r));
-  // 미동의 건 게시 시도 → 거부
-  r = e.post({ action: 'admin_update', token: e.token, id: b.id, fields: { publish: 'Y', summary: '요약' } });
-  assert.strictEqual(r.ok, false);
-
   const board = e.get({ action: 'board' });
-  assert.strictEqual(board.items.length, 1);
-  assert.strictEqual(board.items[0].summary, '우산 대여 확대 요청');
-  assert.strictEqual(board.items[0].content, undefined, '원문 미노출');
-  assert.strictEqual(board.items[0].contact, undefined, '연락처 미노출');
-  assert.strictEqual(board.stats.total, 2);
+  assert.strictEqual(board.ok, false, '공개 보드 API 삭제');
+  assert.strictEqual(board.stats, undefined, '통계 미노출');
+  assert.strictEqual(board.items, undefined, '목록 미노출');
+
+  // 예전 화면이 publish·summary를 보내도 시트에 기록하지 않음
+  const r = e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { publish: 'Y', summary: '요약' } });
+  assert.ok(r.ok, JSON.stringify(r));
+  const map = e.ctx.headerMap_(e.sheet());
+  assert.strictEqual(e.sheet().rows[1][map.publish - 1], 'N');
+  assert.strictEqual(e.sheet().rows[1][map.summary - 1] || '', '');
+  assert.strictEqual(e.sheet().rows[1][map.consent - 1] || '', '', '공개 동의 미수집');
+  const item = e.post({ action: 'admin_list', token: e.token }).items[0];
+  assert.strictEqual(item.summary, undefined);
+  assert.strictEqual(item.publish, undefined);
 });
 
 test('관리자: 부서 지정 시 이관·이관일 기록, 처리 중은 처리계획 회신일, 완료는 답변 필수', () => {
@@ -131,7 +128,6 @@ test('관리자: 부서 지정 시 이관·이관일 기록, 처리 중은 처�
   assert.ok(r.ok);
   item = e.post({ action: 'admin_list', token: e.token }).items[0];
   assert.ok(item.repliedAt);
-  assert.strictEqual(e.get({ action: 'board' }).stats.onTime, 1);
 
   // 다시 처리 중으로 되돌리면 답변일 비움
   e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '처리 중' } });
@@ -231,17 +227,23 @@ test('조회: 조회 코드 10회 실패 시 해당 건 잠금', () => {
   assert.match(e.post({ action: 'lookup', id: a.id, code: a.code }).error, /초과/);
 });
 
-test('조회: 비공개 건은 조회 코드 필요, 코드 일치 시 회신 확인', () => {
+test('조회: 조회 코드 필수, 코드 일치 시 본인 건 상태·회신만 확인', () => {
   const e = env();
-  const a = e.submit({ consent: 'N' });
+  const a = e.submit({ contact: 'kakao_id' });
   e.post({ action: 'admin_update', token: e.token, id: a.id, fields: { status: '답변 완료', reply: '답변입니다' } });
 
-  assert.strictEqual(e.get({ action: 'lookup', id: a.id }).ok, false);
+  const noCode = e.get({ action: 'lookup', id: a.id });
+  assert.strictEqual(noCode.ok, false);
+  assert.match(noCode.error, /조회 코드/);
+  assert.strictEqual(noCode.item, undefined);
   assert.strictEqual(e.post({ action: 'lookup', id: a.id, code: 'ZZZZZ' }).ok, false);
   const ok = e.post({ action: 'lookup', id: a.id, code: a.code.toLowerCase() });
   assert.ok(ok.ok);
   assert.strictEqual(ok.item.reply, '답변입니다');
-  assert.strictEqual(ok.item.summary, '');
+  assert.strictEqual(ok.item.status, '답변 완료');
+  assert.strictEqual(ok.item.content, undefined, '원문 미반환');
+  assert.strictEqual(ok.item.contact, undefined, '연락처 미반환');
+  assert.strictEqual(ok.item.summary, undefined);
   assert.strictEqual(e.post({ action: 'lookup', id: '없는번호' }).ok, false);
 });
 

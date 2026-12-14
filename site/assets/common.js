@@ -103,7 +103,7 @@
     { href: 'index.html', label: '홈' },
     { href: 'notices.html', label: '공지' },
     { href: 'submit.html', label: '건의·질문' },
-    { href: 'board.html', label: '처리 현황' },
+    { href: 'board.html', label: '<span class="nav-long">내 </span>접수 확인', title: '내 접수 확인' },
     { href: 'about.html', label: '<span class="nav-long">총학생회 </span>소개', title: '총학생회 소개' }
   ];
 
@@ -209,11 +209,7 @@
   }
 
   // ── 움직임(애니메이션) 도우미 ──
-  function reducedMotion() {
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  }
-
-  // 스켈레톤(불러오는 동안 자리 표시 + 시머). kind: 'item'(처리 현황 카드) | 'list'(공지 목록) | 'notice'(공지 카드)
+  // 스켈레톤(불러오는 동안 자리 표시 + 시머). kind: 'item'(접수 조회 카드) | 'list'(공지 목록) | 'notice'(공지 카드)
   function skeleton(kind, n) {
     var one = {
       item: '<div class="skel-card"><div class="skel-row"><i class="skel w30"></i><i class="skel pill"></i><i class="skel pill"></i></div>' +
@@ -224,26 +220,6 @@
     var body = new Array((n || 3) + 1).join(one);
     if (kind === 'list') body = '<div class="skel-list card">' + body + '</div>';
     return '<div class="skeleton" aria-busy="true"><span class="sr-only">불러오는 중</span>' + body + '</div>';
-  }
-
-  // 숫자 롤링: [data-count] 요소를 0부터 목표값까지(접미사 유지, 예: 83%)
-  function countUp(root) {
-    var els = (root || document).querySelectorAll('[data-count]');
-    Array.prototype.forEach.call(els, function (el) {
-      var target = Number(el.getAttribute('data-count'));
-      var suffix = el.getAttribute('data-suffix') || '';
-      if (!isFinite(target) || reducedMotion() || target === 0) { el.textContent = target + suffix; return; }
-      var start = null, dur = 700;
-      function step(t) {
-        if (start === null) start = t;
-        var k = Math.min((t - start) / dur, 1);
-        var eased = 1 - Math.pow(1 - k, 3);
-        el.textContent = Math.round(target * eased) + suffix;
-        if (k < 1) requestAnimationFrame(step);
-      }
-      el.textContent = '0' + suffix;
-      requestAnimationFrame(step);
-    });
   }
 
   // 흔들기: 입력 오류 위치를 짧게 좌우로
@@ -356,7 +332,7 @@
     document.body.classList.add('has-promo');
   }
 
-  // 이 기기에서 접수한 건: 누르면 처리 현황에서 바로 조회(조회 코드는 주소에서 즉시 지움)
+  // 이 기기에서 접수한 건: 누르면 내 접수 확인에서 바로 조회(조회 코드는 주소에서 즉시 지움)
   function mineLinks(el) {
     if (!el) return;
     var mine = myList();
@@ -373,7 +349,7 @@
     myList: myList, addMine: addMine, removeMine: removeMine,
     notReadyHtml: notReadyHtml, orgLabel: orgLabel, isDone: isDone, DONE: DONE,
     STEPS: ['접수', '이관', '처리 중', '답변 완료'],
-    skeleton: skeleton, countUp: countUp, reveal: reveal, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew, banner: banner, mineLinks: mineLinks
+    skeleton: skeleton, reveal: reveal, shake: shake, btnLoading: btnLoading, toast: toast, isNew: isNew, banner: banner, mineLinks: mineLinks
   };
 
   function start() { renderChrome(); reveal(); }

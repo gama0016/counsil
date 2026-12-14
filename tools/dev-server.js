@@ -20,7 +20,7 @@ function seedNotices(ctx, services) {
   const day = (d) => new Date(Date.now() + d * 86400000);
   const rows = [
     { date: day(-1), kind: '행사', title: '2027 새학기 웰컴 주간 안내', body: '3월 8일~10일, 신입생 환영 행사와 웰컴키트 배부를 진행합니다.\n자세한 일정은 인스타그램을 확인해 주세요.', publish: 'Y', pin: 'N', author: '기획부' },
-    { date: day(-4), kind: '공지', title: '총학생회 홈페이지를 열었습니다', body: '공지, 익명 건의·질문, 처리 현황을 이곳에서 확인할 수 있습니다.', publish: 'Y', pin: 'Y', author: '홍보부' },
+    { date: day(-4), kind: '공지', title: '총학생회 홈페이지를 열었습니다', body: '공지 확인과 익명 건의·질문을 이곳에서 할 수 있습니다.', publish: 'Y', pin: 'Y', author: '홍보부' },
     { date: day(-2), kind: '제휴', title: '학교 앞 제휴 업체 할인 안내', body: '학생증 제시 시 10% 할인됩니다.', link: 'https://example.com/', publish: 'Y', pin: 'N', author: '복지부' }
   ];
   rows.forEach((o) => {

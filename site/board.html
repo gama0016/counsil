@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>처리 현황 보드</title>
-  <meta name="description" content="연암대학교 총학생회에 접수된 건의·질문의 처리 상태와 답변을 공개합니다. 건의자 신원·원문은 공개하지 않습니다.">
+  <title>내 접수 확인</title>
+  <meta name="description" content="접수번호와 조회 코드로 내가 남긴 건의·질문의 처리 단계와 총학생회 답변을 확인합니다. 본인만 볼 수 있습니다.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="연암대학교 총학생회 억전">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:url" content="https://gama0016.github.io/counsil/board.html">
-  <meta property="og:title" content="처리 현황 | 연암대학교 총학생회 억전">
-  <meta property="og:description" content="접수된 건의·질문의 처리 상태와 답변을 공개합니다. 건의자 신원·원문은 공개하지 않습니다.">
+  <meta property="og:title" content="내 접수 확인 | 연암대학교 총학생회 억전">
+  <meta property="og:description" content="접수번호와 조회 코드로 내가 남긴 건의·질문의 처리 단계와 답변을 확인합니다.">
   <meta property="og:image" content="https://gama0016.github.io/counsil/assets/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -28,11 +28,10 @@
   <header id="site-header"></header>
 
   <main class="wrap">
-    <h1>처리 현황</h1>
-    <p class="muted small">건의자 신원과 원문은 공개하지 않고, 총학생회가 작성한 요약만 공개합니다. 공개에 동의한 건만 표시됩니다.</p>
+    <h1>내 접수 확인</h1>
+    <p class="muted small">접수할 때 받은 접수번호와 조회 코드를 입력하면 처리 단계와 총학생회 답변을 볼 수 있습니다. 조회 결과는 본인만 볼 수 있고, 다른 학생에게 공개하지 않습니다.</p>
 
     <section class="section" id="lookup-section">
-      <h2>접수번호로 조회</h2>
       <form id="lookup" class="card lookup-form">
         <div>
           <label for="l-id">접수번호</label>
@@ -40,29 +39,22 @@
         </div>
         <div>
           <label for="l-code">조회 코드</label>
-          <input id="l-code" type="text" placeholder="BCDFG" autocomplete="off" autocapitalize="characters">
+          <input id="l-code" type="text" placeholder="BCDFG" autocomplete="off" autocapitalize="characters" required>
         </div>
         <button class="btn deep" type="submit">조회</button>
         <div id="mine" class="mine" style="grid-column: 1 / -1"></div>
       </form>
-      <p class="hint">비공개 건은 접수 시 받은 조회 코드를 함께 입력해야 볼 수 있습니다.</p>
+      <p class="hint">조회 코드는 접수 완료 화면에 표시됩니다. 이름 없이 접수되어 잃어버리면 다시 찾을 수 없으니 캡처해 두세요.</p>
       <div id="lookup-result" aria-live="polite"></div>
     </section>
 
     <section class="section">
-      <h2>공개 건 목록</h2>
-      <div class="stats" id="stats"></div>
-      <div class="filters">
-        <select id="f-cat" aria-label="분류">
-          <option value="">전체 분류</option>
-        </select>
-        <select id="f-status" aria-label="상태">
-          <option value="">전체 상태</option>
-          <option value="open">처리 중</option>
-          <option value="done">답변 완료·반영 불가</option>
-        </select>
-      </div>
-      <div id="list" aria-live="polite"><div class="empty">불러오는 중…</div></div>
+      <h2>답변 약속</h2>
+      <ul class="hc-promise">
+        <li><b>48시간</b><span>질문 답변</span></li>
+        <li><b>12일</b><span>건의 답변</span></li>
+        <li><b>익명</b><span>이름·학번 없이</span></li>
+      </ul>
     </section>
 
     <a class="btn block" href="submit.html">건의·질문 남기기</a>

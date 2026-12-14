@@ -46,9 +46,9 @@
         '<div class="promises">' +
           '<div><b>48시간</b><span>질문 답변</span></div>' +
           '<div><b>12일</b><span>건의 답변</span></div>' +
-          '<div><b>공개</b><span>처리 현황</span></div>' +
+          '<div><b>익명</b><span>이름·학번 없이</span></div>' +
         '</div>' +
-        '<div class="place"><span>' + esc(S.SLOGAN || '공지·처리 현황도 이 주소에서') + '</span><span>' + esc(l.name) + '</span></div>' +
+        '<div class="place"><span>' + esc(S.SLOGAN || '공지·내 접수 확인도 이 주소에서') + '</span><span>' + esc(l.name) + '</span></div>' +
       '</section>';
     }).join('');
   }

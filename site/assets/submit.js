@@ -79,7 +79,6 @@
       division: div.value,
       content: text,
       contact: document.getElementById('contact').value.trim(),
-      consent: document.getElementById('consent').checked ? 'Y' : 'N',
       src: GH.SRC,
       hp: document.getElementById('website').value,
       elapsed: Date.now() - shownAt

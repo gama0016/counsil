@@ -74,7 +74,8 @@
     return '';
   }
   function isOpen(it) { return !GH.isDone(it.status); }
-  function isFlag(it) { return !!it.flags && it.publish !== 'Y'; }
+  // 자동 검토(욕설·개인정보 의심) 표시가 있는 미완료 건
+  function isFlag(it) { return !!it.flags && isOpen(it); }
 
   // ── 폴더(왼쪽 목록) ──
   var ICONS = {
@@ -171,7 +172,7 @@
       if (view.type && it.type !== view.type) return false;
       if (view.cat && it.category !== view.cat) return false;
       if (q) {
-        var hay = [it.id, it.content, it.summary, it.reply, it.note, it.dept, it.category, it.forwardTo].join(' ').toLowerCase();
+        var hay = [it.id, it.content, it.reply, it.note, it.dept, it.category, it.forwardTo].join(' ').toLowerCase();
         if (hay.indexOf(q) < 0) return false;
       }
       return true;
@@ -403,7 +404,6 @@
     meta.push(['계열', it.division || '선택 안 함']);
     meta.push(['유입 경로', srcLabel(it.src)]);
     meta.push(['답변 연락처', it.contact || '없음']);
-    meta.push(['공개 동의', it.consent === 'Y' ? '동의' : '미동의(게시 불가)']);
     if (it.flags) meta.push(['자동 검토', it.flags, 'over']);
     if (it.updatedBy) meta.push(['최종 수정', it.updatedBy + ' · ' + GH.fmtDateTime(it.updatedAt)]);
 
@@ -423,7 +423,6 @@
             '<span class="' + stClass(it.status) + '">' + esc(it.status) + '</span>' +
             (late ? '<span class="badge soon">' + esc(late) + '</span>' : '') +
             (u === 'over' ? '<span class="badge over">기한 초과</span>' : '') +
-            (it.publish === 'Y' ? '<span class="badge done">게시 중</span>' : '') +
           '</div>' +
           '<div class="original">' + esc(it.content) + '</div>' +
           '<dl class="r-meta">' + meta.map(function (m) {
@@ -447,15 +446,11 @@
               '<div class="field"><label for="r-plan">처리계획 회신일</label><input id="r-plan" type="date" name="planAt" value="' + ymd(it.planAt) + '"></div>' +
             '</div>' +
             '<div class="field"><label for="r-fw">학교·외부 전달처</label><input id="r-fw" type="text" name="forwardTo" maxlength="100" placeholder="학생처·생활관 등" value="' + esc(it.forwardTo) + '"></div>' +
-            '<div class="field"><label for="r-reply">학생 답변 <span class="muted small">(본인 조회·처리 현황에 표시)</span></label>' +
+            '<div class="field"><label for="r-reply">학생 답변 <span class="muted small">(접수번호·조회 코드로 본인만 확인)</span></label>' +
               '<textarea id="r-reply" name="reply" maxlength="2000">' + esc(it.reply) + '</textarea>' +
               '<button type="button" class="linkish" data-tpl="progress">진행 상황 문구</button> · ' +
               '<button type="button" class="linkish" data-tpl="school">학교 요청 문구</button> · ' +
               '<button type="button" class="linkish" data-tpl="reject">반영 불가 사유 문구</button></div>' +
-            '<div class="field"><label for="r-sum">공개 요약 <span class="muted small">(처리 현황에 표시 · 신원 추정 가능한 내용 제외)</span></label>' +
-              '<textarea id="r-sum" name="summary" maxlength="300" placeholder="예: 도서관 앞 우산 대여 확대 요청">' + esc(it.summary) + '</textarea></div>' +
-            '<div class="field"><label class="check"><input type="checkbox" name="publish"' + (it.publish === 'Y' ? ' checked' : '') +
-              (it.consent !== 'Y' ? ' disabled' : '') + '><span>처리 현황에 게시' + (it.consent !== 'Y' ? ' (건의자 미동의 — 게시 불가)' : '') + '</span></label></div>' +
             (it.contact ? '<div class="field"><label class="check"><input type="checkbox" name="clearContact"><span>연락처 지금 삭제(답변 전달 후 권장)</span></label></div>' : '') +
             '<div class="field"><label for="r-note">비고 <span class="muted small">(내부용)</span></label><textarea id="r-note" name="note" maxlength="500">' + esc(it.note) + '</textarea></div>' +
             '<div class="save-row"><button class="btn" type="submit">저장</button><span class="save-msg" aria-live="polite"></span></div>' +
@@ -504,11 +499,9 @@
         transferredAt: el.transferredAt.value,
         planAt: el.planAt.value,
         forwardTo: el.forwardTo.value,
-        summary: el.summary.value,
         reply: el.reply.value,
         note: el.note.value
       };
-      if (!el.publish.disabled) fields.publish = el.publish.checked ? 'Y' : 'N';
       if (el.clearContact && el.clearContact.checked) fields.clearContact = true;
       var btn = form.querySelector('button[type="submit"]');
       GH.btnLoading(btn, true, '저장 중…'); msg.textContent = ''; msg.style.color = '';
