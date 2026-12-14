@@ -263,11 +263,12 @@ table.simple.card { margin-top: 12px; padding: 4px 16px; display: table; }
 label, .label { display: block; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
 .field { margin-bottom: 20px; }
 .hint { font-size: .85rem; color: var(--muted); margin-top: 6px; }
-input[type="text"], input[type="password"], input[type="date"], textarea, select {
+input[type="text"], input[type="password"], input[type="date"], input[type="search"], textarea, select {
   width: 100%; font: inherit; color: var(--text); background: #fff;
   border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; min-height: 48px;
 }
 textarea { min-height: 160px; resize: vertical; }
+input[type="search"] { -webkit-appearance: none; appearance: none; }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(95, 163, 191, .25); }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 

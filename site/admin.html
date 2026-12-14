@@ -13,43 +13,152 @@
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/style.css">
   <style>
-    .admin-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .admin-stats { grid-template-columns: repeat(3, 1fr); }
-    .admin-stats .stat { cursor: pointer; border: 2px solid transparent; font: inherit; color: inherit; }
-    .admin-stats .stat[aria-pressed="true"] { border-color: var(--blue); }
-    .admin-stats .stat.over b { color: var(--over); }
-    .admin-stats .stat.soon b, .admin-stats .stat.late b { color: var(--soon); }
-    .filters { flex-wrap: wrap; }
-    .filters select { flex: 1 1 120px; }
-    details.adm { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 10px; border-left: 6px solid transparent; }
-    details.adm.over { border-left-color: var(--over); background: #FFF7F6; }
-    details.adm.soon, details.adm.late { border-left-color: #E0A800; background: #FFFCF4; }
-    .rec { font-size: .8rem; color: var(--blue-ink); margin-top: 4px; }
-    details.adm summary { list-style: none; cursor: pointer; padding: 14px 44px 14px 16px; position: relative; }
-    details.adm summary::-webkit-details-marker { display: none; }
-    details.adm .preview { font-size: .9rem; margin-top: 6px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    details.adm .body { padding: 0 16px 16px; border-top: 1px solid var(--line); }
-    .original { background: var(--bg); border-radius: 10px; padding: 12px; white-space: pre-wrap; margin: 12px 0; }
-    .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-    .grid2 > * { min-width: 0; }
-    .grid2 input[type="date"] { min-width: 0; max-width: 100%; }
-    .grid2 .field, .body .field { margin-bottom: 12px; }
-    .body textarea { min-height: 90px; }
-    .badge.flag { background: var(--over-bg); color: var(--over); }
-    .save-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .save-msg { font-size: .875rem; }
+    /* ── 로그인 ── */
     .login-wrap { max-width: 440px; margin: 0 auto; }
     .login-lead { margin: -4px 0 14px; font-size: .925rem; }
     .pw-row { display: flex; gap: 8px; align-items: stretch; }
     .pw-row input { flex: 1 1 auto; min-width: 0; }
     .pw-row .btn { flex: 0 0 auto; }
     .linkish { background: none; border: 0; color: var(--blue-ink); text-decoration: underline; font: inherit; font-size: .85rem; padding: 0; cursor: pointer; }
+
+    /* ── 접수함(메일함 형식) ── */
+    main.wrap.ib-page { max-width: 1240px; }
+    .ib { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+    @media (min-width: 960px) { .ib { grid-template-columns: 216px minmax(0, 1fr); } }
+
+    /* 왼쪽 폴더 */
+    .ib-side { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 8px 14px; }
+    @media (min-width: 960px) { .ib-side { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; } }
+    .ib-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 10px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+    .ib-who { font-size: .85rem; line-height: 1.4; }
+    .ib-who b { display: block; color: var(--ink); font-size: .95rem; }
+    .ib-close { display: none; background: none; border: 0; font-size: 1.6rem; line-height: 1; color: var(--muted); cursor: pointer; padding: 4px 8px; }
+    .ib-group { margin-top: 10px; }
+    .ib-group h3 { font-size: .72rem; font-weight: 700; color: var(--muted); letter-spacing: .02em; margin: 0 0 2px; padding: 0 10px; }
+    .ib-folder { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 9px; background: none; font: inherit; font-size: .9rem; color: var(--text); text-align: left; cursor: pointer; }
+    .ib-folder:hover { background: var(--bg); }
+    .ib-folder[aria-current="true"] { background: var(--blue-bg); color: var(--blue-ink); font-weight: 700; }
+    .ib-folder .ico { width: 18px; height: 18px; flex: none; color: var(--gray); }
+    .ib-folder[aria-current="true"] .ico { color: var(--blue-ink); }
+    .ib-folder .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ib-folder .n { font-size: .8rem; font-weight: 700; color: var(--blue-ink); font-variant-numeric: tabular-nums; }
+    .ib-folder .n.zero { color: var(--muted); font-weight: 400; }
+    .ib-folder .n.alert { color: var(--over); }
+    .ib-folder .n.warn { color: var(--soon); }
+    .ib-side-foot { border-top: 1px solid var(--line); margin-top: 10px; padding: 10px 10px 0; }
+
+    /* 모바일: 폴더 = 왼쪽에서 열리는 서랍 */
+    .ib-backdrop { position: fixed; inset: 0; background: rgba(30, 31, 33, .38); z-index: 60; }
+    @media (max-width: 959px) {
+      .ib-side { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); z-index: 61; border-radius: 0 16px 16px 0; overflow: auto; transform: translateX(-104%); transition: transform .22s ease; padding-top: 14px; }
+      .ib-side.open { transform: none; }
+      .ib-close { display: block; }
+    }
+    @media (min-width: 960px) { .ib-backdrop, .ib-menu { display: none !important; } }
+
+    /* 목록 머리 */
+    .ib-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .ib-title { margin: 0; font-size: 1.35rem; display: flex; align-items: baseline; gap: 8px; }
+    .ib-title small { font-size: .9rem; font-weight: 500; color: var(--muted); }
+    .ib-menu { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); font: inherit; font-size: .9rem; font-weight: 700; color: var(--ink); cursor: pointer; }
+    .ib-menu svg { width: 18px; height: 18px; }
+    .ib-search { margin-left: auto; flex: 0 1 300px; position: relative; }
+    .ib-search input { width: 100%; min-height: 40px; padding: 8px 12px 8px 36px; border-radius: 999px; font-size: .9rem; }
+    .ib-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+    @media (max-width: 959px) { .ib-title { display: none; } .ib-search { flex: 1 1 160px; } }
+
+    .ib-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .ib-chip { min-height: 34px; padding: 4px 14px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); font: inherit; font-size: .85rem; color: var(--text); cursor: pointer; }
+    .ib-chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; font-weight: 700; }
+    .ib-tools select { min-height: 34px; padding: 4px 30px 4px 10px; font-size: .85rem; border-radius: 999px; width: auto; }
+    .ib-tools .spacer { flex: 1; }
+    .ib-count { font-size: .85rem; color: var(--muted); }
+    .ib-count b { color: var(--blue-ink); }
+
+    /* 목록 */
+    .ib-box { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+    .ib-list { list-style: none; margin: 0; padding: 0; }
+    .ib-list li + li { border-top: 1px solid var(--line); }
+    .ib-row, .ib-cols { display: grid; align-items: center; column-gap: 10px; width: 100%; padding: 11px 14px; }
+    .ib-row { border: 0; background: var(--card); font: inherit; color: var(--text); text-align: left; cursor: pointer; box-shadow: inset 4px 0 0 transparent; }
+    .ib-row:hover { background: #FAFBFC; }
+    .ib-row:focus-visible { outline: 3px solid rgba(95, 163, 191, .5); outline-offset: -3px; }
+    .ib-row.u-over { box-shadow: inset 4px 0 0 var(--over); background: #FFF8F9; }
+    .ib-row.u-late, .ib-row.u-soon { box-shadow: inset 4px 0 0 #E0A800; }
+    .ib-row.done { color: var(--muted); }
+    .ib-subj { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .ib-subj .t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ib-row.new .ib-subj .t { font-weight: 700; color: var(--ink); }
+    .ib-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; }
+    .ib-flag { flex: none; font-size: .7rem; font-weight: 700; color: var(--over); background: var(--over-bg); border-radius: 999px; padding: 1px 7px; }
+    .ib-id { font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+    .ib-cat, .ib-dept { font-size: .82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ib-dept.none { color: var(--soon); font-weight: 700; }
+    .ib-date { font-size: .8rem; color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .st { display: inline-block; font-size: .75rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+    .st-접수 { background: var(--red-bg); color: var(--red); }
+    .st-이관, .st-처리 { background: var(--blue-bg); color: var(--blue-ink); }
+    .st-답변 { background: var(--bg2); color: var(--ink); }
+    .st-반영 { background: var(--bg2); color: var(--muted); }
+    .badge.flag { background: var(--over-bg); color: var(--over); }
+    .badge.type-건의 { background: var(--red-bg); color: var(--red); }
+
+    @media (min-width: 720px) {
+      .ib-row, .ib-cols { grid-template-columns: 50px 46px minmax(0, 1fr) 82px 72px 104px 60px; }
+      .ib-cols { padding-top: 9px; padding-bottom: 9px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: .75rem; font-weight: 700; color: var(--muted); }
+      .ib-cols span:last-child { text-align: right; }
+    }
+    @media (max-width: 719px) {
+      .ib-cols { display: none; }
+      .ib-row { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "type cat st date" "subj subj subj subj" "due due dept dept"; row-gap: 5px; padding: 12px 14px; }
+      .ib-row > .c-type { grid-area: type; } .ib-row > .c-cat { grid-area: cat; } .ib-row > .c-st { grid-area: st; }
+      .ib-row > .c-date { grid-area: date; } .ib-row > .c-subj { grid-area: subj; } .ib-row > .c-due { grid-area: due; }
+      .ib-row > .c-dept { grid-area: dept; text-align: right; }
+      .ib-row .c-st { justify-self: start; }
+      .ib-subj .t { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+      .ib-subj .ib-id { display: none; }
+      .ib-folder { min-height: 44px; }
+      .save-row .btn { flex: 1 1 100%; }
+      .ib-tools .ib-count { order: 5; flex: 1 1 100%; }
+    }
+
+    .ib-pages { display: flex; justify-content: center; gap: 4px; padding: 14px 8px 4px; flex-wrap: wrap; }
+    .ib-pages button { min-width: 36px; min-height: 36px; border-radius: 8px; border: 1.5px solid transparent; background: none; font: inherit; font-size: .9rem; color: var(--text); cursor: pointer; }
+    .ib-pages button[aria-current="page"] { border-color: var(--blue); color: var(--blue-ink); font-weight: 700; }
+    .ib-pages button:disabled { color: var(--line); cursor: default; }
+
+    /* 상세(읽기·처리) */
+    .ib-readbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .ib-readbar .pos { font-size: .85rem; color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+    .ib-read { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 1100px) { .ib-read { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); } .ib-read .r-info { position: sticky; top: 76px; } }
+    .r-info, .r-work { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+    .r-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+    .r-head .rid { font-weight: 800; color: var(--ink); font-size: 1.1rem; margin-right: 4px; font-variant-numeric: tabular-nums; }
+    .original { background: var(--bg); border-radius: 10px; padding: 14px; white-space: pre-wrap; margin: 0 0 14px; font-size: .97rem; }
+    .r-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: .85rem; }
+    .r-meta dt { color: var(--muted); }
+    .r-meta dd { margin: 0; color: var(--text); }
+    .r-meta dd.over { color: var(--over); font-weight: 700; }
+    .r-meta dd.soon { color: var(--soon); font-weight: 700; }
+    .r-work h2 { font-size: 1.05rem; margin-bottom: 12px; }
+    .rec { font-size: .8rem; color: var(--blue-ink); margin-top: 4px; }
+    .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .grid2 > * { min-width: 0; }
+    .grid2 input[type="date"] { min-width: 0; max-width: 100%; }
+    .r-work .field { margin-bottom: 12px; }
+    .r-work textarea { min-height: 90px; }
+    .save-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--card); padding: 10px 0 2px; border-top: 1px solid var(--line); margin-top: 4px; }
+    .save-msg { font-size: .875rem; }
+    .quick-st { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+    .quick-st button { min-height: 32px; padding: 3px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); font: inherit; font-size: .82rem; cursor: pointer; color: var(--text); }
+    .quick-st button[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-bg); color: var(--blue-ink); font-weight: 700; }
   </style>
 </head>
 <body>
   <header id="site-header"></header>
 
-  <main class="wrap">
+  <main class="wrap ib-page">
     <section id="login-view" class="hidden">
       <div class="login-wrap">
         <h1>관리자 로그인</h1>
@@ -77,28 +186,58 @@
     </section>
 
     <section id="main-view" class="hidden">
-      <div class="admin-bar">
-        <h1 style="margin:0">접수 관리</h1>
-        <div>
-          <span class="small" id="who"></span>
-          <button class="btn small ghost" id="refresh" type="button">새로고침</button>
-          <button class="btn small ghost" id="logout" type="button">로그아웃</button>
+      <div class="ib">
+        <aside class="ib-side" id="ib-side" aria-label="접수함 폴더">
+          <div class="ib-side-head">
+            <div class="ib-who"><b id="who"></b><span class="muted">관리자로 로그인됨</span></div>
+            <button class="ib-close" id="ib-close" type="button" aria-label="폴더 닫기">×</button>
+          </div>
+          <nav id="ib-folders"></nav>
+          <div class="ib-side-foot">
+            <button class="btn small ghost block" id="logout" type="button">로그아웃</button>
+          </div>
+        </aside>
+        <div class="ib-backdrop" id="ib-backdrop" hidden></div>
+
+        <div class="ib-body">
+          <section id="ib-list-view">
+            <div class="ib-head">
+              <button class="ib-menu" id="ib-menu" type="button" aria-controls="ib-side" aria-expanded="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <span id="ib-menu-name">미완료</span>
+              </button>
+              <h1 class="ib-title"><span id="ib-folder-name">미완료</span><small id="ib-folder-n"></small></h1>
+              <div class="ib-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                <input id="ib-q" type="search" placeholder="내용·접수번호·답변 검색" aria-label="검색" autocomplete="off">
+              </div>
+            </div>
+            <div class="ib-tools">
+              <div role="group" aria-label="유형" id="ib-types">
+                <button type="button" class="ib-chip" data-type="" aria-pressed="true">전체</button>
+                <button type="button" class="ib-chip" data-type="건의" aria-pressed="false">건의</button>
+                <button type="button" class="ib-chip" data-type="질문" aria-pressed="false">질문</button>
+              </div>
+              <select id="ib-cat" aria-label="분류"></select>
+              <span class="spacer"></span>
+              <span class="ib-count" id="ib-count"></span>
+              <select id="ib-sort" aria-label="정렬">
+                <option value="urgent">급한 순</option>
+                <option value="new">최신 접수순</option>
+                <option value="old">오래된 순</option>
+              </select>
+              <button class="btn small ghost" id="refresh" type="button">새로고침</button>
+            </div>
+            <div class="ib-box">
+              <div class="ib-cols" aria-hidden="true"><span>유형</span><span>분류</span><span>내용</span><span>담당</span><span>상태</span><span>기한</span><span>접수일</span></div>
+              <ul class="ib-list" id="alist"></ul>
+            </div>
+            <nav class="ib-pages" id="ib-pages" aria-label="페이지"></nav>
+          </section>
+
+          <section id="ib-read-view" class="hidden" aria-live="polite"></section>
         </div>
       </div>
-
-      <div class="stats admin-stats" id="astats"></div>
-
-      <div class="filters">
-        <select id="f-status" aria-label="상태">
-          <option value="open">미완료 전체</option>
-          <option value="">전체</option>
-          <option>접수</option><option>이관</option><option>처리 중</option><option>답변 완료</option><option>반영 불가</option>
-        </select>
-        <select id="f-cat" aria-label="분류"></select>
-        <select id="f-dept" aria-label="이관 부서"></select>
-      </div>
-
-      <div id="alist"><div class="empty">불러오는 중…</div></div>
     </section>
   </main>
 
