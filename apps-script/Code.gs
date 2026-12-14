@@ -8,7 +8,7 @@
  *     질문 48시간 안 답변 / 건의 접수 +3일 담당 부서 이관 → 이관 +7일 처리 계획 → 회신 +2일 학생 답변
  * - 개인정보: 이름·학번·IP·기기 정보 미수집(Apps Script는 IP를 전달받지 않음)
  *
- * 최초 1회: setup() 실행 → createAdminKeys() 실행 → 웹 앱 배포
+ * 최초 1회: setup() 실행 → createAdminKeys() 실행 → (선택) 스크립트 속성 NOTIFY_EMAIL 저장 후 testNotify() 실행 → 웹 앱 배포
  * 자세한 순서: README.md '배포' 항목
  */
 
@@ -65,7 +65,10 @@ var CONFIG = {
   ANSWER_DAYS: 2,               // 건의: 회신 +2일 안 학생 답변
   SUGGESTION_DAYS: 12,          // 건의 답변 기한 = 3 + 7 + 2
   BOARD_LIMIT: 200,
-  NOTICE_LIMIT: 50
+  NOTICE_LIMIT: 50,
+  SITE_URL: 'https://gama0016.github.io/counsil/'
+  // 새 접수 알림 메일 주소는 코드(공개 저장소)에 적지 않음 →
+  // Apps Script '프로젝트 설정 → 스크립트 속성'에 NOTIFY_EMAIL로 저장(여러 개는 쉼표로 구분)
 };
 
 // 시트 열 정의(순서 = 시트 열 순서). 읽기는 머리글 이름 기준이라 열 순서가 바뀌어도 동작.
@@ -213,11 +216,74 @@ function apiSubmit_(p) {
     };
     appendRow_(sheet, row);
     cache.put(dupKey, '1', CONFIG.DUP_WINDOW_S);
-
-    return { ok: true, id: id, code: code, type: type, dueAt: iso_(row.dueAt) };
   } finally {
     lock.releaseLock();
   }
+  notifyNew_(row); // 잠금 밖에서 발송(다른 접수를 기다리게 하지 않음)
+  return { ok: true, id: id, code: code, type: type, dueAt: iso_(row.dueAt) };
+}
+
+// ─────────────────────────────────────────────
+// 새 접수 알림 메일
+// ─────────────────────────────────────────────
+// 받는 주소: 스크립트 속성 NOTIFY_EMAIL(없으면 발송 안 함)
+// 메일에 넣는 것: 접수번호·유형·분류·계열·기한·내용 원문 / 넣지 않는 것: 연락처(시트에서만 확인, 14일 후 자동 삭제)
+function notifyTo_() {
+  var raw = PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL') || '';
+  return raw.split(',').map(function (x) { return x.trim(); })
+    .filter(function (x) { return /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x); })
+    .slice(0, 5).join(',');
+}
+
+function notifyNew_(row) {
+  var to = notifyTo_();
+  if (!to) return false;
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) { console.warn('알림 메일 일일 한도 초과: ' + row.id); return false; }
+    var when = function (d) { return Utilities.formatDate(d, CONFIG.TZ, 'yyyy-MM-dd HH:mm'); };
+    var rec = CONFIG.ROUTING[row.category];
+    var lines = [
+      '새 ' + row.type + '이(가) 접수되었습니다.',
+      '',
+      '접수번호: ' + row.id,
+      '유형·분류: ' + row.type + ' · ' + row.category + (rec ? ' (추천 담당: ' + rec + ')' : ''),
+      '계열: ' + (row.division || '선택 안 함'),
+      '접수 일시: ' + when(row.createdAt),
+      '답변 기한: ' + when(row.dueAt) + (row.type === '질문' ? ' (질문 ' + CONFIG.QUESTION_HOURS + '시간)' : ' (건의 ' + CONFIG.SUGGESTION_DAYS + '일, 이관은 ' + CONFIG.TRANSFER_DAYS + '일 안)'),
+      '공개 동의: ' + (row.consent === 'Y' ? '예' : '아니요'),
+      '답변 연락처: ' + (row.contact ? '남김(시트에서 확인)' : '없음'),
+      '유입 경로: ' + row.src
+    ];
+    if (row.flags) lines.push('자동 검토 표시: ' + row.flags + ' → 게시 전 확인');
+    lines.push('', '── 내용 ──', row.content, '──────────', '',
+      '처리하기: ' + CONFIG.SITE_URL + 'admin.html',
+      '접수 대장: ' + SpreadsheetApp.getActiveSpreadsheet().getUrl(),
+      '',
+      '※ 운영진 전용 메일입니다. 학생 원문이 담겨 있으니 전달·캡처 공유를 하지 마세요.');
+    MailApp.sendEmail({
+      to: to,
+      subject: '[억전 소통] 새 ' + row.type + ' ' + row.id + ' · ' + row.category + (row.flags ? ' · 검토 필요' : ''),
+      body: lines.join('\n'),
+      name: '억전 소통 홈페이지'
+    });
+    return true;
+  } catch (e) {
+    console.error('알림 메일 발송 실패(' + row.id + '): ' + e); // 접수는 이미 저장됨
+    return false;
+  }
+}
+
+// 알림 메일 시험 발송(스크립트 속성 NOTIFY_EMAIL 저장 후 실행 — 메일 발송 권한도 이때 허용)
+function testNotify() {
+  var to = notifyTo_();
+  if (!to) throw new Error('스크립트 속성 NOTIFY_EMAIL이 비어 있거나 형식이 틀림');
+  var now = new Date();
+  var ok = notifyNew_({
+    id: '시험-00', type: '건의', category: '복지', division: '', createdAt: now,
+    dueAt: computeDue_('건의', now), consent: 'Y', contact: '', src: 'test', flags: '',
+    content: '알림 메일 시험 발송입니다. 이 메일이 보이면 설정 완료.'
+  });
+  Logger.log(ok ? '시험 메일 발송: ' + to : '발송 실패 — 실행 로그 확인');
 }
 
 function isDone_(status) { return CONFIG.DONE.indexOf(status) >= 0; }

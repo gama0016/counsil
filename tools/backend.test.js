@@ -210,3 +210,51 @@ test('공지: 게시=Y·게시일 지난 글만, 고정 먼저·최신순, https
   assert.strictEqual(items[1].link, 'https://example.com/a');
   assert.strictEqual(e.get({ action: 'notices', limit: '1' }).items.length, 1);
 });
+
+test('알림 메일: NOTIFY_EMAIL 있으면 새 접수마다 발송, 연락처는 메일에 넣지 않음', () => {
+  const e = env();
+  e.services._props.NOTIFY_EMAIL = 'notify@example.com';
+  const r = e.submit({ contact: 'kakao-id-secret', division: '스마트원예계열' });
+  assert.ok(r.ok);
+  const m = e.services._mails;
+  assert.strictEqual(m.length, 1);
+  assert.strictEqual(m[0].to, 'notify@example.com');
+  assert.match(m[0].subject, new RegExp('새 건의 ' + r.id + ' · 복지'));
+  assert.ok(m[0].body.includes('도서관 앞 우산 대여를 늘려 주세요'), '내용 원문 포함');
+  assert.ok(m[0].body.includes('스마트원예계열'));
+  assert.ok(m[0].body.includes('추천 담당: 복지부'));
+  assert.ok(m[0].body.includes('남김(시트에서 확인)'));
+  assert.ok(!m[0].body.includes('kakao-id-secret'), '연락처 미포함');
+  assert.ok(!m[0].body.includes(r.code), '조회 코드 미포함');
+});
+
+test('알림 메일: 주소 없음·형식 오류면 미발송, 발송 실패·한도 초과여도 접수는 성공', () => {
+  const e = env();
+  assert.ok(e.submit().ok);
+  assert.strictEqual(e.services._mails.length, 0);
+  e.services._props.NOTIFY_EMAIL = 'not-an-email';
+  assert.ok(e.submit({ content: '두 번째 내용입니다 다섯자' }).ok);
+  assert.strictEqual(e.services._mails.length, 0);
+  e.services._props.NOTIFY_EMAIL = 'a@example.com, b@example.com';
+  e.services._mail.fail = true;
+  const r = e.submit({ content: '세 번째 내용입니다 다섯자' });
+  assert.ok(r.ok, '메일 실패해도 접수 유지');
+  assert.strictEqual(e.sheet().rows.length, 4);
+  e.services._mail.fail = false;
+  e.services._mail.quota = 0;
+  assert.ok(e.submit({ content: '네 번째 내용입니다 다섯자' }).ok);
+  assert.strictEqual(e.services._mails.length, 0);
+  e.services._mail.quota = 10;
+  assert.ok(e.submit({ type: '질문', category: '학사', content: '다섯 번째 질문입니다' }).ok);
+  assert.strictEqual(e.services._mails[0].to, 'a@example.com,b@example.com');
+  assert.match(e.services._mails[0].body, /질문 48시간/);
+});
+
+test('알림 메일: testNotify 시험 발송', () => {
+  const e = env();
+  assert.throws(() => e.ctx.testNotify(), /NOTIFY_EMAIL/);
+  e.services._props.NOTIFY_EMAIL = 'notify@example.com';
+  e.ctx.testNotify();
+  assert.strictEqual(e.services._mails.length, 1);
+  assert.match(e.services._mails[0].subject, /시험-00/);
+});
