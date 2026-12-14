@@ -6,7 +6,7 @@
 window.SITE = {
   // Apps Script 웹 앱 URL(배포 후 받은 https://script.google.com/macros/s/…/exec)
   // 비워 두면 접수·현황·공지 기능이 '준비 중'으로 표시
-  API_URL: '',
+  API_URL: 'https://script.google.com/macros/s/AKfycbz3nnMLLkOjNo-me4FMdh8MmuIDayDjwmLjQW0Em2hybXAwWku98gQmjQkhOJSBN5fiiQ/exec',
 
   // 사이트 공개 주소(QR 생성 기준). 끝에 / 포함
   BASE_URL: 'https://gama0016.github.io/counsil/',
